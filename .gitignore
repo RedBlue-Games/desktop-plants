@@ -9,3 +9,6 @@ dist/
 .dev-data/
 prototype/data/
 *.log
+
+# Reference books and charts stay local; they are not ours to share
+/*.zip

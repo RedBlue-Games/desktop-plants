@@ -43,6 +43,8 @@ Later ideas: seasons, flowering, visitors, photo mode, sharing, terrariums, bons
 
 ## Art direction
 
+Lessons from other pixel artists, with sources, are in the [art guide](art-guide.md).
+
 Larger pixel art with individually recognizable stems and leaves, so pruning can target them. Integer scaling only.
 
 - **One scale:** 2 art pixels are 1 cm. Measure the real object before drawing it.
