@@ -14,6 +14,7 @@ dependencies = ["PySide6-Essentials>=6.8"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8"]
+build = ["pyinstaller>=6.11"]
 
 [project.gui-scripts]
 desktop-plants = "desktop_plants.app:main"

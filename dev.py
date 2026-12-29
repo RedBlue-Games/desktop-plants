@@ -16,6 +16,7 @@ HELP = """usage: python dev.py <command>
   fast    same, but one real second is one game hour
   check   lint, formatting and tests (what CI runs)
   format  fix lint and formatting automatically
+  build   make a standalone Windows app in dist/
 """
 
 
@@ -46,6 +47,9 @@ def main() -> None:
     elif command == "format":
         py("-m", "ruff", "check", "--fix", ".")
         py("-m", "ruff", "format", ".")
+    elif command == "build":
+        py("-m", "pip", "install", "-q", "-e", ".[build]")
+        py("tools/build.py")
     else:
         print(HELP)
 

@@ -3,33 +3,36 @@
     "id": "pothos_golden",
     "name": "Golden Pothos",
     "scientific_name": "Epipremnum aureum",
+    "habit": "pothos",
     "growth_rate": 1.0,
     "water_use_per_day": 0.10,
     "dry_below": 0.20,
     "soggy_above": 0.90,
-    "stage_days": [1, 4, 9, 18],
-    "drawer": "pothos"
+    "root_days": 8,
+    "about": "A climbing aroid from Mo'orea in French Polynesia. Without support its vines arch over and hang. Cut a vine just below a leaf node and the piece will root in water, while the old vine branches."
   },
   {
     "id": "monstera_deliciosa",
     "name": "Monstera",
     "scientific_name": "Monstera deliciosa",
+    "habit": "monstera",
     "growth_rate": 0.65,
     "water_use_per_day": 0.09,
     "dry_below": 0.25,
     "soggy_above": 0.85,
-    "stage_days": [1, 4, 9, 18],
-    "sprites": "placeholder"
+    "root_days": 10,
+    "about": "Young plants make small, whole leaves. Later leaves unfurl with splits and holes, formed while the leaf develops. A leaf that opened whole stays whole."
   },
   {
     "id": "spider_plant",
     "name": "Spider Plant",
     "scientific_name": "Chlorophytum comosum",
+    "habit": "spider",
     "growth_rate": 1.2,
     "water_use_per_day": 0.11,
     "dry_below": 0.20,
     "soggy_above": 0.90,
-    "stage_days": [1, 4, 9, 18],
-    "sprites": "placeholder"
+    "root_days": 5,
+    "about": "A rosette of narrow, arching leaves. Mature plants send out long stolons that carry plantlets. Snip off a plantlet and root it to get a new plant."
   }
 ]

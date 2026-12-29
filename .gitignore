@@ -5,6 +5,7 @@ __pycache__/
 .ruff_cache/
 build/
 dist/
+*.spec
 .dev-data/
 prototype/data/
 *.log

@@ -1,7 +1,6 @@
 import pytest
 
 from desktop_plants.garden import DAY, MIN_HEALTH, Garden
-from desktop_plants.species import all_species
 
 
 def garden_with(*species_ids):
@@ -9,6 +8,14 @@ def garden_with(*species_ids):
     for species_id in species_ids:
         garden.add(species_id, now=0)
     return garden
+
+
+def grow(garden, days):
+    """Grow with perfect care."""
+    for _ in range(int(days * 4)):
+        for plant in garden.plants:
+            plant.moisture = 0.7
+        garden.advance(garden.simulated_until + DAY / 4)
 
 
 def test_watering_does_not_grow_the_plant():
@@ -62,7 +69,33 @@ def test_speed_scales_time():
     assert fast.plants[0].growth_days == pytest.approx(normal.plants[0].growth_days)
 
 
-@pytest.mark.parametrize("species", all_species().values(), ids=lambda s: s.id)
-def test_every_growth_stage_has_a_sprite(species):
-    for days in (0, *species.stage_days):
-        assert species.sprite_path(days).is_file()
+@pytest.mark.parametrize("species_id", ["pothos_golden", "monstera_deliciosa", "spider_plant"])
+def test_a_cutting_roots_is_potted_and_can_be_cut_again(species_id):
+    garden = garden_with(species_id)
+    parent = garden.plants[0]
+    grow(garden, 45)
+    for generation in (2, 3):
+        point = parent.cut_points()[0]
+        cutting = garden.take_cutting(parent, *point, now=0)
+        assert (cutting.parent_id, cutting.generation) == (parent.id, generation)
+        assert cutting.leaves >= 1
+        with pytest.raises(ValueError):
+            cutting.move_to_pot(0)
+        grow(garden, cutting.species.root_days + 1)
+        assert cutting.status == "Ready to pot"
+        cutting.move_to_pot(0)
+        grow(garden, 45)
+        assert cutting.status == "Healthy"
+        parent = cutting
+
+
+def test_neglected_cutting_survives():
+    garden = garden_with("pothos_golden")
+    grow(garden, 20)
+    cutting = garden.take_cutting(garden.plants[0], *garden.plants[0].cut_points()[0], now=0)
+    garden.advance(garden.simulated_until + 90 * DAY)
+    assert cutting.health == MIN_HEALTH
+    cutting.water()
+    garden.advance(garden.simulated_until + 5 * DAY)
+    assert not cutting.thirsty
+    assert cutting.health > MIN_HEALTH

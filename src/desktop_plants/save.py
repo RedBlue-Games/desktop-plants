@@ -6,10 +6,18 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from desktop_plants.botany import Shoot
 from desktop_plants.garden import Garden, Plant
 
-VERSION = 2
+VERSION = 3
 log = logging.getLogger(__name__)
+
+
+@dataclass
+class Settings:
+    size: int = 3  # screen pixels per art pixel
+    locked: bool = False  # clicks pass through the whole garden
+    on_top: bool = False
 
 
 @dataclass
@@ -18,6 +26,7 @@ class SaveData:
     # "shelf" -> its top left corner, a plant id -> the point where its pot stands
     positions: dict[str, list[int]] = field(default_factory=dict)
     on_shelf: list[str] = field(default_factory=list)
+    settings: Settings = field(default_factory=Settings)
 
 
 def store(path: Path, data: SaveData) -> None:
@@ -35,20 +44,29 @@ def load(path: Path) -> SaveData | None:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if raw["version"] == 1:
             _from_version_1(raw)
+        if raw["version"] == 2:  # plants without shoots get fresh ones
+            raw["version"] = 3
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]
-        plants = [Plant(**p) for p in garden["plants"]]
-        for plant in plants:
-            _ = plant.species  # fail here, not later, on an unknown species
+        plants = [_plant(p) for p in garden["plants"]]
         return SaveData(
-            Garden(garden["simulated_until"], plants), raw["positions"], raw["on_shelf"]
+            Garden(garden["simulated_until"], plants),
+            raw["positions"],
+            raw["on_shelf"],
+            Settings(**raw.get("settings", {})),
         )
     except (ValueError, KeyError, TypeError):
         backup = path.with_name(f"{path.stem}.unreadable-{int(path.stat().st_mtime)}.json")
         os.replace(path, backup)
         log.exception("Could not read the save; kept it as %s", backup)
         return None
+
+
+def _plant(raw: dict) -> Plant:
+    raw["shoots"] = tuple(Shoot(**s) for s in raw.get("shoots", ()))
+    raw["journal"] = [tuple(entry) for entry in raw.get("journal", ())]
+    return Plant(**raw)
 
 
 def _from_version_1(raw: dict) -> None:

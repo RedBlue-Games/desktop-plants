@@ -6,7 +6,7 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 
 - As realistic as possible: shapes, growth and care follow real plants, with sources in [botany.md](botany.md). Every species shows its Latin name.
 - Growth comes from elapsed real time, including while the game is closed. Watering only fills the soil.
-- Growth is a little faster than nature: a healthy Pothos shows its first change after a day and matures in about 18 days. Other species scale from that.
+- Growth is a little faster than nature: a healthy Pothos shows its first change after a day and is lush in about 18 days. Other species scale from that.
 - Neglected plants pause and wilt. They never die, and they recover after watering.
 - No coins, streaks, daily rewards or energy. Progress is knowledge, collection and decoration.
 - Propagation is the signature mechanic: cut, root in water, pot, and remember the parent.
@@ -25,10 +25,12 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 ## Roadmap
 
 1. **Foundation (done):** several plants, shelf, tray, saving, offline growth, moisture and health.
-2. **Realistic plants (in progress):** Pothos done, drawn leaf by leaf with wilting and wet soil. Monstera and Spider Plant next.
-3. **Propagation:** prune, cutting in a glass, visible roots, potting, parent links. Completes the first playable version.
-4. **Comfortable all day:** start with Windows, hide for fullscreen apps, click-through, focus mode, settings, Windows build.
-5. **Content:** more species, pots and furniture, encyclopedia, family tree, journal, sound.
+2. **Realistic plants (done):** Pothos, Monstera and Spider Plant, drawn leaf by leaf.
+3. **Propagation (done):** pruning, cuttings in glasses, visible roots, potting, parent links.
+4. **Comfortable all day (done, needs playtesting):** size, lock, layer, start with Windows, Windows build.
+5. **Garden book (done):** family tree, journals, species notes. Pot colors.
+6. **Playtest fixes and balance.**
+7. **Content:** more species, more furniture, sound.
 
 Later ideas: seasons, flowering, visitors, photo mode, sharing, terrariums, bonsai.
 

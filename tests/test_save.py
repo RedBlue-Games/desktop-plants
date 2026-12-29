@@ -5,7 +5,9 @@ from desktop_plants.garden import Garden
 def test_round_trip(tmp_path):
     garden = Garden(simulated_until=123.0)
     plant = garden.add("pothos_golden", now=100.0)
-    data = save.SaveData(garden, {plant.id: [10, 20]}, [plant.id])
+    plant.growth_days = 20
+    garden.take_cutting(plant, *plant.cut_points()[0], now=200.0)
+    data = save.SaveData(garden, {plant.id: [10, 20]}, [plant.id], save.Settings(size=2))
     save.store(tmp_path / "garden.json", data)
     assert save.load(tmp_path / "garden.json") == data
 
@@ -29,3 +31,16 @@ def test_unreadable_save_is_kept(tmp_path):
     assert save.load(path) is None
     backups = list(tmp_path.glob("garden.unreadable-*.json"))
     assert [b.read_text() for b in backups] == ["{ broken"]
+
+
+def test_version_2_plants_get_shoots(tmp_path):
+    path = tmp_path / "garden.json"
+    path.write_text(
+        '{"version": 2, "garden": {"simulated_until": 1, "plants": [{"species_id":'
+        ' "pothos_golden", "name": "Old", "planted_at": 0, "id": "a", "parent_id": null,'
+        ' "generation": 1, "moisture": 0.5, "health": 1, "growth_days": 10}]},'
+        ' "positions": {}, "on_shelf": []}'
+    )
+    plant = save.load(path).garden.plants[0]
+    assert plant.name == "Old"
+    assert plant.leaves > 3

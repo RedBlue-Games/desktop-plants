@@ -3,6 +3,8 @@
 import uuid
 from dataclasses import dataclass, field
 
+from desktop_plants import botany
+from desktop_plants.botany import Shoot
 from desktop_plants.species import Species, all_species
 
 DAY = 86_400.0
@@ -13,6 +15,8 @@ MIN_HEALTH = 0.2  # plants wilt but never die
 WILT_PER_DAY = 0.08
 RECOVER_PER_DAY = 0.25
 SOGGY_GROWTH = 0.5
+GLASS_GROWTH = 0.3  # cuttings put their energy into roots
+GLASS_WATER_USE = 0.04
 
 
 @dataclass
@@ -22,42 +26,83 @@ class Plant:
     planted_at: float
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     parent_id: str | None = None
+    parent_name: str | None = None
     generation: int = 1
-    moisture: float = 0.6
+    moisture: float = 0.6  # of the soil, or how full the glass is
     health: float = 1.0
     growth_days: float = 0.0
+    shoots: tuple[Shoot, ...] = ()
+    in_glass: bool = False
+    root_days: float = 0.0
+    pot: str = "terracotta"
+    journal: list[tuple[float, str]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.shoots:
+            self.shoots = botany.starter_shoots(self.species.habit, self.id)
 
     @property
     def species(self) -> Species:
         return all_species()[self.species_id]
 
     @property
-    def stage(self) -> int:
-        return self.species.stage(self.growth_days)
+    def leaves(self) -> int:
+        return botany.leaf_count(self.species.habit, self.shoots, self.growth_days)
+
+    @property
+    def rooted(self) -> float:
+        """Root growth of a cutting, from 0 to 1."""
+        return min(1.0, self.root_days / self.species.root_days)
+
+    @property
+    def thirsty(self) -> bool:
+        return self.moisture < (0.1 if self.in_glass else self.species.dry_below)
 
     @property
     def status(self) -> str:
-        if self.moisture < self.species.dry_below:
-            return "Thirsty"
+        if self.thirsty:
+            return "Needs fresh water" if self.in_glass else "Thirsty"
+        if self.in_glass:
+            return "Ready to pot" if self.rooted >= 1 else f"Rooting {self.rooted:.0%}"
         if self.moisture > self.species.soggy_above:
             return "Soggy"
         return "Healthy" if self.health > 0.7 else "Recovering"
 
+    def note(self, now: float, text: str) -> None:
+        self.journal.append((now, text))
+
     def water(self) -> None:
-        """Watering never grants growth. It only fills the soil."""
-        self.moisture = min(1.0, self.moisture + WATERING)
+        """Watering never grants growth. It only fills the soil or the glass."""
+        self.moisture = 1.0 if self.in_glass else min(1.0, self.moisture + WATERING)
+
+    def cut_points(self) -> list[tuple[str, int]]:
+        if self.in_glass:
+            return []
+        return botany.cut_points(self.species.habit, self.shoots, self.growth_days)
+
+    def move_to_pot(self, now: float) -> None:
+        if not self.in_glass or self.rooted < 1:
+            raise ValueError("only a rooted cutting can be potted")
+        self.in_glass = False
+        self.moisture = 0.6
+        self.note(now, "Moved into a pot")
 
     def step(self, days: float) -> None:
         species = self.species
-        self.moisture = max(0.0, self.moisture - species.water_use_per_day * days)
-        if self.moisture < species.dry_below:
+        use = GLASS_WATER_USE if self.in_glass else species.water_use_per_day
+        self.moisture = max(0.0, self.moisture - use * days)
+        if self.thirsty:
             self.health = max(MIN_HEALTH, self.health - WILT_PER_DAY * days)
             return  # dry plants pause
         self.health = min(1.0, self.health + RECOVER_PER_DAY * days)
         rate = species.growth_rate * self.health
-        if self.moisture > species.soggy_above:
+        if self.in_glass:
+            self.root_days += self.health * days
+            rate *= GLASS_GROWTH
+        elif self.moisture > species.soggy_above:
             rate *= SOGGY_GROWTH
         self.growth_days += rate * days
+        self.shoots = botany.sprout(species.habit, self.shoots, self.growth_days)
 
 
 @dataclass
@@ -67,8 +112,31 @@ class Garden:
 
     def add(self, species_id: str, now: float) -> Plant:
         plant = Plant(species_id, all_species()[species_id].name, planted_at=now)
+        plant.note(now, "Joined the garden")
         self.plants.append(plant)
         return plant
+
+    def take_cutting(self, parent: Plant, seed: str, node: int, now: float) -> Plant:
+        """Prune the parent and put the piece in a glass of water."""
+        habit = parent.species.habit
+        parent.shoots, piece = botany.cut(habit, parent.shoots, parent.growth_days, seed, node)
+        cutting = Plant(
+            parent.species_id,
+            parent.species.name,
+            planted_at=now,
+            parent_id=parent.id,
+            parent_name=parent.name,
+            generation=parent.generation + 1,
+            moisture=1.0,
+            health=parent.health,
+            shoots=botany.regrow_piece(piece),
+            in_glass=True,
+            pot=parent.pot,
+        )
+        parent.note(now, "A cutting was taken")
+        cutting.note(now, f"Cut from {parent.name}")
+        self.plants.append(cutting)
+        return cutting
 
     def advance(self, now: float, speed: float = 1.0) -> None:
         """Catch up to `now` in whole steps, so results don't depend on how often this runs."""
