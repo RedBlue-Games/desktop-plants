@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from desktop_plants.garden import DAY, Garden
-from desktop_plants.plant_art import HEIGHT, WIDTH, draw, look
+from desktop_plants.plant_art import draw, frame, look
 from desktop_plants.species import all_species
 
 SCALE = 2
@@ -42,6 +42,9 @@ def main() -> None:
             rows[1].append(look(plant))
         plant.health, plant.moisture = 1.0, 0.7
         points = plant.cut_points()
+        if not points:  # can't be propagated
+            sheet(species.habit, rows[:2])
+            continue
         cutting = garden.take_cutting(plant, *points[len(points) // 3], 0)
         rows[1].append(look(plant))
         grow(garden, 12 / species.growth_rate)
@@ -58,15 +61,19 @@ def main() -> None:
             grow(garden, days)
             rows[2].append(look(cutting))
 
-        w, h = WIDTH * SCALE, HEIGHT * SCALE
-        sheet = QImage(w * 5, h * 3, QImage.Format.Format_ARGB32)
-        sheet.fill(QColor("#c9d6dc"))
-        painter = QPainter(sheet)
-        for r, row in enumerate(rows):
-            for c, state in enumerate(row):
-                painter.drawImage(c * w, r * h, draw(state).image.scaled(w, h))
-        painter.end()
-        sheet.save(str(TARGET / f"{species.habit}.png"))
+        sheet(species.habit, rows)
+
+
+def sheet(habit: str, rows: list) -> None:
+    w, h = frame(habit).width * SCALE, frame(habit).height * SCALE
+    image = QImage(w * 5, h * len(rows), QImage.Format.Format_ARGB32)
+    image.fill(QColor("#c7cfcc"))
+    painter = QPainter(image)
+    for r, row in enumerate(rows):
+        for c, state in enumerate(row):
+            painter.drawImage(c * w, r * h, draw(state).image.scaled(w, h))
+    painter.end()
+    image.save(str(TARGET / f"{habit}.png"))
 
 
 main()

@@ -78,7 +78,7 @@ def test_plants_can_stand_on_every_surface(desktop, kind):
     for furniture_id, left, right, y in desktop._surfaces():
         if furniture_id == piece.id:
             desktop.items[plant_id].stand_at(QPoint((left + right) // 2, y - 4))
-            desktop._plant_dropped(plant_id)
+            desktop._dropped(plant_id)
             assert desktop.data.resting[plant_id] == piece.id
             assert desktop.items[plant_id].foot_position().y() == y
 
@@ -122,11 +122,27 @@ def click(item, spot):
 
 
 def take(desktop, tool):
-    x = tools.SLOTS[tool] + tools.TOOL_WIDTH // 2
-    click(desktop.furniture_items["rack"], QPoint(x, 20) * desktop.settings.size)
+    home = tool if tool in tools.HOMES else tools.CRATE
+    x = {tools.SHEARS: 10, tools.TROWEL: 40}.get(tool, 30)
+    click(desktop.tool_items[home], QPoint(x, 35) * desktop.settings.size)
 
 
-def test_every_tool_can_be_taken_swapped_and_hung_back(desktop):
+def finish_potting(desktop, shape="round", pot="blue"):
+    bench = desktop.bench
+    bench.set_plant()  # does nothing without soil
+    assert not bench.planted
+    bench.choose_shape(shape)
+    bench.choose_color(pot)
+    for _ in range(3):
+        bench.scoop()
+        while bench.crumbs:
+            bench._fall()
+    bench.refresh()
+    bench.hits[-1][1]()  # the pot itself, waiting for the plant
+    assert bench.planted
+
+
+def test_every_tool_can_be_taken_swapped_and_put_back(desktop):
     for tool in (tools.CAN, tools.SHEARS, tools.TROWEL):
         take(desktop, tool)
         assert desktop.held.name == tool
@@ -137,14 +153,22 @@ def test_every_tool_can_be_taken_swapped_and_hung_back(desktop):
     mouse(item, QEvent.Type.MouseButtonPress, QPoint(5, 5), Qt.MouseButton.RightButton)
     assert desktop.held is None
     assert not desktop.book.isVisible()
+    take(desktop, tools.BOOK)
+    assert desktop.book.isVisible()
 
 
-def test_the_rack_can_be_dragged_by_its_board(desktop):
-    rack = desktop.furniture_items["rack"]
-    before = rack.pos()
-    drag(rack, QPoint(-60, 10))
-    assert rack.pos() == before + QPoint(-60, 10)
-    assert desktop.held is None
+def test_tools_can_stand_on_furniture_and_move_with_it(desktop):
+    piece = next(f for f in desktop.data.furniture if f.kind == "shelf")
+    _, left, _, y = next(s for s in desktop._surfaces() if s[0] == piece.id)
+    crate = desktop.tool_items[tools.CRATE]
+    crate.stand_at(QPoint(left + 30, y - 5))
+    drag(crate, QPoint(6, 0))
+    assert desktop.held is None  # it was dragged, not picked up
+    assert desktop.data.resting[tools.CRATE] == piece.id
+    before = crate.pos()
+    drag(desktop.furniture_items[piece.id], QPoint(-20, -10))
+    assert crate.pos() == before + QPoint(-20, -10)
+    assert Desktop(desktop.save_path).tool_items[tools.CRATE].pos() == crate.pos()
 
 
 def test_the_can_waters_once_per_pour(desktop):
@@ -184,7 +208,9 @@ def test_shears_cut_and_the_trowel_pots(desktop, index):
     cutting.root_days = 100
     glass.set_markers(desktop._markers(cutting))
     click(glass, next(iter(glass.markers.values())))
-    assert not cutting.in_glass
+    assert cutting.in_glass  # until it is planted at the bench
+    finish_potting(desktop)
+    assert (cutting.in_glass, cutting.pot_shape, cutting.pot) == (False, "round", "blue")
 
 
 def test_the_trowel_lifts_pups_but_shears_do_not(desktop):
@@ -201,14 +227,70 @@ def test_the_trowel_lifts_pups_but_shears_do_not(desktop):
     assert not desktop.garden.plants[-1].in_glass
 
 
-def test_backgrounds_remember_the_players_wallpaper(desktop):
+def test_bringing_a_plant_home_goes_through_the_bench(desktop):
+    count = len(desktop.garden.plants)
+    desktop.pot_new("fiddle_leaf_fig")
+    assert len(desktop.garden.plants) == count
+    shown = desktop.bench.plant.shoots
+    finish_potting(desktop, "footed", "cream")
+    plant = desktop.garden.plants[-1]
+    assert (plant.pot_shape, plant.pot) == ("footed", "cream")
+    assert plant.shoots == shown  # the very plant that was on the bench
+
+
+def test_leaving_the_bench_changes_nothing(desktop):
+    plant = desktop.garden.plants[0]
+    desktop.repot(plant)
+    desktop.bench.choose_shape("basket")
+    desktop.bench.close()
+    assert plant.pot_shape == "classic"
+
+
+def test_large_plants_go_on_the_floor(desktop):
+    desktop.add_plant("rubber_plant")
+    plant = desktop.garden.plants[-1]
+    assert plant.id not in desktop.data.resting
+    others = [i for k, i in desktop.items.items() if k != plant.id]
+    assert all(desktop.items[plant.id].foot_position() != o.foot_position() for o in others)
+
+
+def test_rooms_give_the_wallpaper_back_when_leaving(desktop):
     desktop.set_background("night")
     desktop.set_background("brick")
     assert desktop.settings.own_wallpaper == "C:/mine.jpg"
     assert desktop.wallpapers[-1].endswith(backdrop.FILE_NAME)
-    desktop.set_background("")
+    desktop.leave()
     assert desktop.wallpapers[-1] == "C:/mine.jpg"
-    assert desktop.settings.background == ""
+
+    again = Desktop(desktop.save_path)
+    again.enter()
+    assert desktop.wallpapers[-1].endswith(backdrop.FILE_NAME)
+    again.enter()  # as after a crash: our own picture is never taken for the player's
+    assert again.settings.own_wallpaper == "C:/mine.jpg"
+    again.set_background("")
+    assert desktop.wallpapers[-1] == "C:/mine.jpg"
+    assert again.settings.background == ""
+
+
+def test_a_wallpaper_changed_during_play_is_kept(desktop):
+    desktop.set_background("brick")
+    desktop.wallpapers.append("C:/new.jpg")
+    desktop.leave()
+    assert desktop.wallpapers[-1] == "C:/new.jpg"
+
+
+def test_nothing_floats_in_a_room(desktop):
+    desktop.add_furniture("table")
+    plant_id = next(iter(desktop.items))
+    drag(desktop.items[plant_id], QPoint(200, -90))
+    table = desktop.furniture_items[desktop.data.furniture[-1].id]
+    table.move(table.x(), 20)
+    desktop.set_background("brick")
+    bottom = desktop.items[plant_id].screen().availableGeometry().bottom()
+    floor = bottom - backdrop.FLOOR * desktop.settings.size
+    assert floor < desktop.items[plant_id].foot_position().y() <= bottom
+    foot = table.y() + KINDS["table"].height * desktop.settings.size
+    assert floor < foot <= bottom
 
 
 def test_resizing_keeps_plants_on_their_furniture(desktop):
@@ -216,7 +298,7 @@ def test_resizing_keeps_plants_on_their_furniture(desktop):
         desktop.set_size(size)
         surfaces = {f: (left, right, y) for f, left, right, y in desktop._surfaces()}
         for plant_id, furniture_id in desktop.data.resting.items():
-            foot = desktop.items[plant_id].foot_position()
+            foot = desktop.standing[plant_id].foot_position()
             left, right, y = surfaces[furniture_id]
             assert foot.y() == y
             assert left < foot.x() < right

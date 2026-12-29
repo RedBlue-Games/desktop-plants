@@ -10,7 +10,10 @@ from desktop_plants.botany import Shoot
 from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
 
-VERSION = 4
+VERSION = 5
+# Version 5 made furniture life-size. How far each corner moves so that feet stay on the floor
+# and the window sill stays where it was, in art pixels.
+GROWN = {"stand": (0, -26), "stool": (0, -24), "table": (0, -36), "window": (-12, -38)}
 log = logging.getLogger(__name__)
 
 
@@ -27,10 +30,10 @@ class Settings:
 @dataclass
 class SaveData:
     garden: Garden
-    # A furniture id -> its top left corner, a plant id -> the point where its pot stands
+    # A furniture id -> its top left corner, a plant or tool -> the point where it stands
     positions: dict[str, list[int]] = field(default_factory=dict)
     furniture: list[Furniture] = field(default_factory=list)
-    resting: dict[str, str] = field(default_factory=dict)  # plant id -> furniture id
+    resting: dict[str, str] = field(default_factory=dict)  # plant or tool -> furniture id
     settings: Settings = field(default_factory=Settings)
 
 
@@ -55,6 +58,8 @@ def load(path: Path) -> SaveData | None:
             raw["furniture"] = [{"kind": "long_shelf", "wood": "walnut", "id": "shelf"}]
             raw["resting"] = dict.fromkeys(raw["on_shelf"], "shelf")
             raw["version"] = 4
+        if raw["version"] == 4:
+            _from_version_4(raw)
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]
@@ -88,3 +93,20 @@ def _from_version_1(raw: dict) -> None:
         if key != "shelf":
             raw["positions"][key] = [x + 34, y + 93]
     raw["version"] = 2
+
+
+def _from_version_4(raw: dict) -> None:
+    size, positions = raw.get("settings", {}).get("size", 3), raw["positions"]
+    positions.pop("rack", None)  # tools now stand on their own
+    for piece in raw["furniture"]:
+        dx, dy = GROWN.get(piece["kind"], (0, 0))
+        if piece["id"] in positions:
+            x, y = positions[piece["id"]]
+            positions[piece["id"]] = [x + dx * size, y + dy * size]
+        if piece["kind"] == "window":
+            continue
+        for plant_id, furniture_id in raw["resting"].items():
+            if furniture_id == piece["id"] and plant_id in positions:
+                x, y = positions[plant_id]
+                positions[plant_id] = [x, y + dy * size]
+    raw["version"] = 5

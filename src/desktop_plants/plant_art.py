@@ -7,37 +7,85 @@ when the leaf travels to a new plant on a cutting.
 import math
 import random
 from dataclasses import dataclass, field
+from functools import lru_cache
 
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QImage
 
+from desktop_plants import palette
 from desktop_plants.botany import Shoot, leaf_ages
 from desktop_plants.garden import Plant
 
+# Everything in the game shares one scale: 2 art pixels are 1 cm.
 INK = "#17301f"
-GREENS = ["#1f4a2c", "#2f6b35", "#469040", "#6cb24a", "#a5cf5c"]
-DEEP_GREENS = ["#173d2b", "#215a38", "#2f7a42", "#4b9a4f", "#86bf66"]
+# Each species in its own natural greens, dark to light
+POTHOS = ["#23491f", "#3f8030", "#62ab3a", "#94cc4a", "#cfe070"]
+MONSTERA = ["#12302a", "#1a4d36", "#23703f", "#3f9150", "#86bb68"]
+SPIDER = ["#33602c", "#55903c", "#82b850", "#aad468", "#d8ecA0"]
+SNAKE = ["#1a2e2c", "#2b483f", "#4b6a55", "#87a283", "#b9c8a6"]
+BASIL = ["#2a6a1c", "#3f9a26", "#66c234", "#98dc48", "#d2f47e"]
+ECHEVERIA = ["#577277", "#819796", "#a8b5b2", "#a4dddb", "#ebede9"]
+FIDDLE = ["#2b3f1c", "#465f26", "#66832f", "#8fa644", "#c8cf7c"]
+RUBBER = ["#17161a", "#33222a", "#2f4038", "#55685a", "#a3b0a0"]
+STRELITZIA = ["#19332d", "#25562e", "#468232", "#468232", "#a8ca58"]
+KENTIA = ["#122b1c", "#1d4a26", "#33702e", "#5a963a", "#9cc054"]
 TIRED = ["#4a4a26", "#6f6f30", "#94913d", "#b5ab50", "#cfc673"]
-CREAM = "#e6dc82"
-BLUE_GREENS = ["#3f6f6c", "#5b918a", "#7fb3a6", "#a9d1c2", "#d3ebdf"]
+CREAM = "#f0ecc0"
+YELLOW = "#ead95e"
 BLUSH = "#d98f9a"
 STEM = ["#3c6b30", "#7fa548"]
+BARK = ["#4c3426", "#8a6a4c", "#a98a66"]
 STOLON = ["#8a8f4a", "#cfca7c"]
 ROOT = ["#b9a88a", "#efe6d2"]
 GLASS, WATER = ["#6f8f9c", "#dcebf0"], ["#8fbccb", "#a9d0db"]
 DRY_SOIL, WET_SOIL = ["#46302a", "#7a5a49"], ["#241613", "#3a2520"]
 POTS = {  # outline, then dark to light
-    "terracotta": ["#5e2a26", "#8f4030", "#b9573c", "#d97a50", "#f0a06e"],
+    "terracotta": ["#602c2c", "#884b2b", "#cf573c", "#cf573c", "#da863e"],
     "cream": ["#6b5a4a", "#b39c7d", "#d9c6a3", "#efe2c4", "#fdf6e3"],
     "sage": ["#2f4a40", "#53776a", "#74998a", "#98b9a9", "#c0d8ca"],
     "blue": ["#243550", "#3a5680", "#5179a8", "#76a0c9", "#a8c8e4"],
     "charcoal": ["#1d1f24", "#33373f", "#484d57", "#646a76", "#8b919d"],
 }
-
-WIDTH, HEIGHT = 116, 122
-CENTER, SOIL_Y = WIDTH // 2, 64
-FOOT = (CENTER, SOIL_Y + 27)  # where the pot stands, in art pixels
-RIM_Y = SOIL_Y + 3  # of the glass
+SHAPES = {
+    "classic": "Classic",
+    "cylinder": "Cylinder",
+    "round": "Round",
+    "footed": "On feet",
+    "basket": "Basket",
+}
 UNFURL_DAYS = 5.0
+
+
+@dataclass(frozen=True)
+class Frame:
+    """The picture a species is drawn in. Pots stand on the point `foot`."""
+
+    width: int
+    height: int
+    soil_y: int
+    pot_half: int  # of the rim
+    pot_height: int
+
+    @property
+    def center(self) -> int:
+        return self.width // 2
+
+    @property
+    def foot(self) -> tuple[int, int]:
+        return self.center, self.soil_y + self.pot_height
+
+    @property
+    def rim_y(self) -> int:
+        """Of the glass a cutting stands in."""
+        return self.soil_y + 3
+
+
+SMALL = Frame(116, 122, 64, 17, 27)
+LARGE = Frame(240, 256, 192, 29, 46)
+FRAMES = {"fiddle": LARGE, "rubber": LARGE, "strelitzia": LARGE, "kentia": LARGE}
+
+
+def frame(habit: str) -> Frame:
+    return FRAMES.get(habit, SMALL)
 
 
 @dataclass(frozen=True)
@@ -53,6 +101,7 @@ class Look:
     roots: float = 0.0
     water: float = 1.0
     pot: str = "terracotta"
+    shape: str = "classic"
 
 
 @dataclass
@@ -63,11 +112,33 @@ class Drawing:
 
 @dataclass
 class Canvas:
+    frame: Frame
     pixels: dict[tuple[int, int], str] = field(default_factory=dict)
     cuts: dict[tuple[str, int], tuple[int, int]] = field(default_factory=dict)
 
     def __setitem__(self, xy, color) -> None:
         self.pixels[xy] = color
+
+    @property
+    def center(self) -> int:
+        return self.frame.center
+
+    @property
+    def soil_y(self) -> int:
+        return self.frame.soil_y
+
+    @property
+    def rim_y(self) -> int:
+        return self.frame.rim_y
+
+    def image(self) -> QImage:
+        width, height = self.frame.width, self.frame.height
+        image = QImage(width, height, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        for (x, y), wanted in self.pixels.items():
+            if 0 <= x < width and 0 <= y < height:
+                image.setPixel(x, y, palette.argb(wanted))
+        return image
 
 
 def look(plant: Plant) -> Look:
@@ -81,30 +152,44 @@ def look(plant: Plant) -> Look:
         round(plant.rooted, 1) if plant.in_glass else 0.0,
         round(plant.moisture, 1) if plant.in_glass else 1.0,
         plant.pot,
+        plant.pot_shape,
     )
 
 
 def draw(state: Look) -> Drawing:
-    canvas = Canvas()
+    canvas = Canvas(frame(state.habit))
     if state.in_glass:
         _glass(canvas, state)
     else:
-        _pot(canvas, state)
+        _pot(canvas, state.shape, state.pot, state.wet)
     DRAWERS[state.habit](canvas, state)
-    image = QImage(WIDTH, HEIGHT, QImage.Format.Format_ARGB32)
-    image.fill(0)
-    for (x, y), color in canvas.pixels.items():
-        if 0 <= x < WIDTH and 0 <= y < HEIGHT:
-            image.setPixelColor(x, y, QColor(color))
+    image, size = canvas.image(), canvas.frame
+    if state.in_glass or state.shape != "bare":
+        palette.cast_shadow(
+            image, size.foot[1], size.center - size.pot_half, size.center + size.pot_half
+        )
     return Drawing(image, canvas.cuts)
+
+
+def draw_pot(shape: str, pot: str, size: Frame = SMALL, filled: bool = True) -> QImage:
+    """A pot on its own, with or without soil."""
+    canvas = Canvas(size)
+    _pot(canvas, shape, pot, wet=True)
+    if not filled:
+        for spot in [s for s, color in canvas.pixels.items() if color in WET_SOIL]:
+            canvas[spot] = "#090a14"
+    half, top = size.pot_half + 2, size.soil_y - 2
+    return canvas.image().copy(size.center - half, top, 2 * half + 1, size.pot_height + 4)
 
 
 def _unfurled(age: float) -> float:
     return min(1.0, 0.25 + 0.75 * age / UNFURL_DAYS)
 
 
-def _root_point(state: Look, offset: int) -> tuple[float, float]:
-    return (CENTER, RIM_Y + 5) if state.in_glass else (CENTER + offset, SOIL_Y + 1)
+def _root_point(canvas: Canvas, state: Look, offset: int) -> tuple[float, float]:
+    if state.in_glass:
+        return canvas.center, canvas.rim_y + 5
+    return canvas.center + offset, canvas.soil_y + 1
 
 
 # Epipremnum aureum: vines that arch over and hang, alternate heart-shaped leaves
@@ -121,7 +206,7 @@ def _pothos(canvas: Canvas, state: Look) -> None:
     leaves = []
     for shoot in state.shoots:
         base, side, angle, bend = spots[shoot.slot]
-        x, y = _root_point(state, base)
+        x, y = _root_point(canvas, state, base)
         if shoot.parent:
             x, y, angle = nodes[shoot.parent, shoot.parent_node]
             angle += 34
@@ -149,7 +234,7 @@ def _pothos(canvas: Canvas, state: Look) -> None:
     for start, end, *_ in leaves:
         _line(canvas, start, end)
     for _, end, turn, droop, blade, size, rng in leaves:
-        _heart_leaf(canvas, end, turn, droop, blade, size, state.wilt, rng, marbled=True)
+        _heart_leaf(canvas, end, turn, droop, blade, size, state.wilt, rng, POTHOS, marbled=True)
 
 
 # Monstera deliciosa: one stout stem, long petioles, splits only in later leaves
@@ -159,7 +244,7 @@ def _monstera(canvas: Canvas, state: Look) -> None:
     nodes: dict[tuple[str, int], tuple[float, float]] = {}
     leaves = []
     for shoot in state.shoots:
-        x, y = _root_point(state, 0)
+        x, y = _root_point(canvas, state, 0)
         lean = random.Random(shoot.seed + "lean").uniform(-0.5, 0.5)
         if shoot.parent:
             x, y = nodes[shoot.parent, shoot.parent_node]
@@ -187,9 +272,7 @@ def _monstera(canvas: Canvas, state: Look) -> None:
     for _, start, end, *_ in leaves:
         _line(canvas, start, end, thick=True)
     for _, _, end, turn, droop, blade, size, rng, splits, holes in leaves:
-        _heart_leaf(
-            canvas, end, turn, droop, blade, size, state.wilt, rng, splits=splits, holes=holes
-        )
+        _heart_leaf(canvas, end, turn, droop, blade, size, state.wilt, rng, MONSTERA, splits, holes)
 
 
 # Chlorophytum comosum: a rosette of strap leaves, stolons carrying plantlets
@@ -197,9 +280,9 @@ def _monstera(canvas: Canvas, state: Look) -> None:
 
 def _spider(canvas: Canvas, state: Look) -> None:
     rosette = next(s for s in state.shoots if s.kind == "stem")
-    center = (CENTER, SOIL_Y + 1) if not state.in_glass else (CENTER, RIM_Y + 1)
+    center = (canvas.center, canvas.rim_y + 1 if state.in_glass else canvas.soil_y + 1)
     if state.in_glass:
-        _line(canvas, (CENTER, RIM_Y + 5), center, thick=True)
+        _line(canvas, (canvas.center, canvas.rim_y + 5), center, thick=True)
     ages = leaf_ages("spider", rosette, state.growth)
     newest = dict(list(ages.items())[-20:])
     _rosette(canvas, center, rosette.seed, newest, 40, state.wilt, thick=1.7)
@@ -212,9 +295,9 @@ def _spider(canvas: Canvas, state: Look) -> None:
         out = (38, 40, 25)[shoot.slot] + rng.uniform(-2, 2)
         drop = (14, 20, 26)[shoot.slot]
         path = _curve(
-            (CENTER + side * 3, SOIL_Y),
-            (CENTER + side * out * 0.75, SOIL_Y - 30),
-            (CENTER + side * out, SOIL_Y + drop),
+            (canvas.center + side * 3, canvas.soil_y),
+            (canvas.center + side * out * 0.75, canvas.soil_y - 30),
+            (canvas.center + side * out, canvas.soil_y + drop),
         )
         shown = path[: max(2, int(len(path) * min(1.0, 0.1 + age / 6)))]
         for start, end in zip(shown, shown[1:], strict=False):
@@ -242,7 +325,7 @@ def _rosette(canvas, center, seed, ages, longest, wilt, thick) -> None:
         path = _curve((x, y), (x + out * 0.45, y - rise), (x + out, y + end_y))
         straps.append((math.sin(turn) - spread, path, rng.random() < 0.25 * wilt))
     for _, path, tired in sorted(straps, key=lambda s: s[0]):
-        _strap(canvas, path, thick, TIRED if tired else GREENS)
+        _strap(canvas, path, thick, TIRED if tired else SPIDER)
 
 
 def _strap(canvas, path, thick, palette) -> None:
@@ -281,8 +364,9 @@ def _snake(canvas: Canvas, state: Look) -> None:
             age = state.growth - shoot.started
             leaves = {n: age - 5 * n for n in range(3) if age > 5 * n}
             tallest = 26
-        tufts.append((CENTER + spots[shoot.kind][shoot.slot], shoot, leaves, tallest))
-        canvas.cuts[shoot.seed, 0] = (CENTER + spots[shoot.kind][shoot.slot], SOIL_Y - 4)
+        x = canvas.center + spots[shoot.kind][shoot.slot]
+        tufts.append((x, shoot, leaves, tallest))
+        canvas.cuts[shoot.seed, 0] = (x, canvas.soil_y - 4)
     # Pups stand in front of the tall leaves
     for x, shoot, leaves, tallest in sorted(tufts, key=lambda tuft: tuft[1].kind == "pup"):
         for node, age in leaves.items():
@@ -304,13 +388,13 @@ def _sword(canvas, base, lean, height, half, wilt, rng) -> None:
         middle = base + lean * t**1.6
         width = half * (0.65 + 0.5 * math.sin(math.pi * min(1, t * 0.9 + 0.1))) * (1 - t**6)
         width *= 1 - 0.12 * wilt
-        y = SOIL_Y + 1 - i
+        y = canvas.soil_y + 1 - i
         left, right = round(middle - width), round(middle + width)
         for x in range(left, right + 1):
             band = math.sin(phase + i * 0.75 + math.sin(x * 1.3 + phase) * 0.9) > 0.35
-            color = (TIRED if faded else DEEP_GREENS)[3 if band else 1]
+            color = (TIRED if faded else SNAKE)[3 if band else 1]
             if right - left >= 3 and x in (left, right):
-                color = CREAM
+                color = YELLOW
             canvas[x, y] = color
         canvas[left - 1, y] = INK
         canvas[right + 1, y] = INK
@@ -325,7 +409,7 @@ def _basil(canvas: Canvas, state: Look) -> None:
     alone = sum(s.parent is None for s in state.shoots) == 1
     leaves = []
     for shoot in state.shoots:
-        x, y = _root_point(state, 0 if alone else (-7, 7, 0)[shoot.slot])
+        x, y = _root_point(canvas, state, 0 if alone else (-7, 7, 0)[shoot.slot])
         lean = 0.0 if alone else (-0.22, 0.22, 0.0)[shoot.slot]
         if shoot.parent:
             fork = (shoot.parent, shoot.parent_node)
@@ -350,7 +434,7 @@ def _basil(canvas: Canvas, state: Look) -> None:
                 end = (x + turn * reach * size, y - 1)
                 leaves.append((crossed, end, turn, min(86, droop), blade, size, rng))
     for _, end, turn, droop, blade, size, rng in sorted(leaves, key=lambda leaf: leaf[0]):
-        _heart_leaf(canvas, end, turn, droop, blade, size, state.wilt, rng, plain=True)
+        _heart_leaf(canvas, end, turn, droop, blade, size, state.wilt, rng, BASIL, plain=True)
 
 
 # Echeveria elegans: a spiral rosette of fleshy leaves, offsets around its foot
@@ -361,11 +445,12 @@ def _echeveria(canvas: Canvas, state: Look) -> None:
         if shoot.kind == "stem":
             newest = dict(list(leaf_ages("echeveria", shoot, state.growth).items())[-17:])
             size = min(1.0, 0.62 + 0.38 * (state.growth - shoot.started - 18) / 40)
-            _succulent(canvas, (CENTER, SOIL_Y - 5), shoot.seed, newest, 23 * size, state.wilt)
+            middle = (canvas.center, canvas.soil_y - 5)
+            _succulent(canvas, middle, shoot.seed, newest, 23 * size, state.wilt)
         else:
             age = state.growth - shoot.started
-            x = CENTER + (-19, 19, 4)[shoot.slot]
-            y = SOIL_Y + (3, 4, 6)[shoot.slot]
+            x = canvas.center + (-19, 19, 4)[shoot.slot]
+            y = canvas.soil_y + (3, 4, 6)[shoot.slot]
             count = 5 + min(7, int(age / 2))
             leaves = {n: (count - n) * 1.5 for n in range(count)}
             radius = 4 + 5 * min(1.0, age / 12)
@@ -394,7 +479,7 @@ def _succulent(canvas, center, seed, ages, radius, wilt) -> None:
                     spot = (round(center[0]) + dx, round(center[1] - lift) + dy)
                     body[spot] = (u, v)
         tired = place < count * 0.15 * wilt
-        palette = TIRED if tired else BLUE_GREENS
+        palette = TIRED if tired else ECHEVERIA
         for spot, (u, v) in body.items():
             tone = 2 + (u > 0.55) + (outer < 0.35) - (u < 0.3)
             if v * ax > 0.45:
@@ -405,7 +490,7 @@ def _succulent(canvas, center, seed, ages, radius, wilt) -> None:
         for px, py in body:
             for spot in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
                 if spot not in body:
-                    canvas[spot] = INK if outer > 0.6 else "#2c5254"
+                    canvas[spot] = INK if outer > 0.6 else "#34586a"
 
 
 def _spoon(u: float) -> float:
@@ -415,7 +500,228 @@ def _spoon(u: float) -> float:
     return (1 - ((u - 0.6) / 0.4) ** 1.5) * 0.98
 
 
+# Ficus: a woody trunk with large leaves spiralling around it
+
+
+def _ficus(canvas: Canvas, state: Look) -> None:
+    rubber = state.habit == "rubber"
+    nodes: dict[tuple[str, int], tuple[float, float, float]] = {}
+    branches: dict[tuple[str, int], int] = {}
+    leaves = []
+    for shoot in state.shoots:
+        x, y = _root_point(canvas, state, 0)
+        lean = random.Random(shoot.seed + "lean").uniform(-0.08, 0.08)
+        ages = leaf_ages(state.habit, shoot, state.growth)
+        if shoot.parent:
+            fork = (shoot.parent, shoot.parent_node)
+            x, y, lean = nodes[fork]
+            branches[fork] = branches.get(fork, 0) + 1
+            lean += 0.5 if branches[fork] % 2 else -0.5
+        elif not state.in_glass:  # the bare foot of the trunk
+            foot = y - 6 - min(16, 0.6 * state.growth)
+            _bark(canvas, (x, y), (x + lean * 10, foot), 2)
+            x, y = x + lean * 10, foot
+        lean = max(-0.8, min(0.8, lean))
+        for i, (node, age) in enumerate(ages.items()):
+            rng = random.Random(f"{shoot.seed}/{node}")
+            size = _unfurled(age)
+            step = 6.2 * min(1.0, 0.3 + size)
+            nx = x + lean * step + rng.uniform(-0.7, 0.7)
+            ny = y - step * (1 - 0.3 * abs(lean))
+            if age > 14:
+                _bark(canvas, (x, y), (nx, ny), 2 if age > 45 else 1)
+            else:
+                _line(canvas, (x, y), (nx, ny), thick=True)
+            canvas.cuts[shoot.seed, node] = (round((x + nx) / 2), round((y + ny) / 2))
+            x, y = nx, ny
+            nodes[shoot.seed, node] = (x, y, lean)
+            around = math.radians((shoot.height + i) * 137.5)
+            side, front = math.cos(around), math.sin(around)
+            turn = 1 if side >= 0 else -1
+            # Young leaves point up, old ones hang out to the side
+            droop = -58 + min(78, 2.6 * age) + rng.uniform(-9, 9) + 22 * state.wilt
+            seen = 0.62 + 0.38 * abs(side)
+            blade = (31 if rubber else 36) * size * seen * rng.uniform(0.88, 1.06)
+            reach = 5 + 5 * abs(side)
+            lift = math.radians(max(-10, 50 - 1.4 * age) - 14 * state.wilt)
+            end = (x + turn * math.cos(lift) * reach, y - math.sin(lift) * reach)
+            leaves.append((front, (x, y), end, turn, min(84, droop), blade, size, rng.random()))
+        if rubber and ages and shoot.kept is None:  # the red sheath of the next leaf
+            for i in range(9):
+                for dx in range(2 if i < 6 else 1):
+                    canvas[round(x + lean * i) + dx, round(y) - i] = "#b8384a"
+    for _, start, end, *_ in leaves:
+        _line(canvas, start, end, thick=True, colors=["#7a3038", "#a8505a"] if rubber else STEM)
+    kind = "rubber" if rubber else "fiddle"
+    for _, _, end, turn, droop, blade, size, luck in sorted(leaves, key=lambda leaf: leaf[0]):
+        tired = state.wilt >= 2 and luck < 0.3 * state.wilt - 0.2
+        _stamp(canvas, end, _big_leaf(kind, turn, round(droop / 3) * 3, round(blade), size, tired))
+
+
+def _bark(canvas, start, end, half: int) -> None:
+    steps = round(max(abs(end[0] - start[0]), abs(end[1] - start[1]))) + 1
+    for i in range(steps + 1):
+        x = round(start[0] + (end[0] - start[0]) * i / steps)
+        y = round(start[1] + (end[1] - start[1]) * i / steps)
+        canvas[x - half - 1, y] = BARK[0]
+        canvas[x + half + 1, y] = BARK[0]
+        for dx in range(-half, half + 1):
+            canvas[x + dx, y] = BARK[0 if (y * 5 + dx) % 13 == 0 else 2 if dx < 0 else 1]
+
+
+def _stamp(canvas, at, pixels) -> None:
+    x, y = round(at[0]), round(at[1])
+    for (dx, dy), color in pixels:
+        canvas[x + dx, y + dy] = color
+
+
+def _outline_width(kind: str, t: float) -> float:
+    """Half-width of a leaf from its base (0) to its tip (1), at most 1."""
+    if kind == "fiddle":  # like a violin: small base, waist, broad rounded top
+        base = 0.62 * math.sin(math.pi * min(1, t / 0.52)) ** 0.7 if t < 0.52 else 0
+        top = max(0.0, 1 - ((t - 0.7) / 0.31) ** 2) ** 0.55
+        return max(base, top, 0.46 if 0.2 < t < 0.6 else 0)
+    if kind == "rubber":  # an oval with a short drip tip
+        return max(0.0, math.sin(math.pi * min(1, t / 0.93))) ** 0.65 if t < 0.93 else 0.12
+    return max(0.0, math.sin(math.pi * min(1, 0.06 + t * 0.94))) ** 0.6  # a paddle
+
+
+@lru_cache(maxsize=1500)
+def _big_leaf(
+    kind: str, turn: int, droop: int, blade: int, size: float, tired: bool, tears: int = 0
+) -> tuple[tuple[tuple[int, int], str], ...]:
+    """The pixels of one large leaf, relative to where its stalk ends."""
+    colors, broad = {
+        "fiddle": (FIDDLE, 0.36),
+        "rubber": (RUBBER, 0.27),
+        "paddle": (STRELITZIA, 0.23),
+    }[kind]
+    if tired:
+        colors = TIRED
+    angle, half = math.radians(droop), blade * broad * (0.3 + 0.7 * size)
+    along = (turn * math.cos(angle), math.sin(angle))
+    reach, body = blade + 3, {}
+    for py in range(-reach, reach + 1):
+        for px in range(-reach, reach + 1):
+            t = (px * along[0] + py * along[1]) / max(1, blade)
+            v = (-px * along[1] + py * along[0]) * turn  # negative = upper half
+            if not 0 <= t <= 1 or abs(v) > half * _outline_width(kind, t):
+                continue
+            slant = t * 1.0 - abs(v) / max(1.0, half) * 0.13
+            if tears and abs(v) > half * 0.3 and (slant * (tears + 1) + (v > 0) * 0.4) % 1 < 0.07:
+                continue
+            body[px, py] = (t, v, slant)
+    pixels = {}
+    for px, py in body:
+        for q in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
+            if q not in body:
+                pixels[q] = "#140f14" if kind == "rubber" else INK
+    for spot, (t, v, slant) in body.items():
+        tone = 2 + (v < -half * 0.35) - (v > half * 0.2) + (size < 0.75)
+        if abs(v) < 0.6 and t < 0.92:
+            pixels[spot] = "#a8505a" if kind == "rubber" and not tired else colors[4]
+            continue
+        if kind == "fiddle" and blade > 16 and slant * 6.5 % 1 < 0.13:
+            tone = min(4, tone + 1)
+        if kind == "rubber" and v < -half * 0.45 and 0.25 < t < 0.6:
+            tone = 4  # a gloss line
+        if kind == "paddle" and slant * 13 % 1 < 0.2:
+            tone -= 1
+        pixels[spot] = colors[max(0, min(4, tone))]
+    return tuple(pixels.items())
+
+
+# Strelitzia nicolai: a flat fan of paddle leaves on long stalks
+
+
+def _strelitzia(canvas: Canvas, state: Look) -> None:
+    fans = []
+    for shoot in state.shoots:
+        if shoot.kind == "stem":
+            ages = dict(list(leaf_ages("strelitzia", shoot, state.growth).items())[-9:])
+            fans.append((canvas.center, shoot, ages, 1.0))
+        else:
+            age = state.growth - shoot.started
+            x = canvas.center + (-18, 18, 9)[shoot.slot]
+            fans.append((x, shoot, {n: age - 5 * n for n in range(3) if age > 5 * n}, 0.42))
+            canvas.cuts[shoot.seed, 0] = (x, canvas.soil_y - 4)
+    for x, shoot, ages, scale in fans:
+        young = max(ages) if ages else 0
+        stalks = []
+        for node, age in ages.items():
+            rng = random.Random(f"{shoot.seed}/{node}")
+            size, order = _unfurled(age), min(1.0, (young - node) / 8)
+            side = 1 if node % 2 else -1
+            tilt = math.radians(4 + 44 * order + 4 * state.wilt * order + rng.uniform(-3, 3))
+            length = (90 - 36 * order) * scale * min(1.0, 0.4 + 0.6 * size)
+            top = (x + side * math.sin(tilt) * length, canvas.soil_y - math.cos(tilt) * length)
+            bend = (x + side * math.sin(tilt) * length * 0.35, canvas.soil_y - length * 0.6)
+            droop = -86 + 74 * order + 12 * state.wilt + rng.uniform(-6, 6)
+            blade = round(60 * scale * (0.5 + 0.5 * size) * rng.uniform(0.92, 1.04))
+            tears = 0 if age < 18 else 2 + rng.randrange(3)
+            tired = state.wilt >= 2 and rng.random() < 0.25 * state.wilt
+            stalks.append((order, side, bend, top, droop, blade, size, tired, tears))
+        for _, side, bend, top, droop, blade, size, tired, tears in sorted(stalks, reverse=True):
+            path = _curve((x + side * 2, canvas.soil_y + 1), bend, top)
+            for start, end in zip(path, path[1:], strict=False):
+                _line(canvas, start, end, thick=True, colors=[STRELITZIA[0], STRELITZIA[3]])
+            leaf = _big_leaf("paddle", side, round(droop / 3) * 3, blade, size, tired, tears)
+            _stamp(canvas, top, leaf)
+
+
+# Howea forsteriana: arching fronds with two rows of hanging leaflets
+
+
+def _kentia(canvas: Canvas, state: Look) -> None:
+    fronds = dict(list(leaf_ages("kentia", state.shoots[0], state.growth).items())[-8:])
+    young = max(fronds)
+    x = canvas.center
+    _bark(canvas, (x, canvas.soil_y + 1), (x, canvas.soil_y - 10), 2)
+    drawn = []
+    for node, age in fronds.items():
+        rng = random.Random(f"{state.shoots[0].seed}/{node}")
+        order = min(1.0, (young - node) / 7)
+        side = 1 if node % 2 else -1
+        size = min(1.0, 0.35 + 0.65 * age / 14)
+        length = (128 - 14 * order) * size * rng.uniform(0.9, 1.04)
+        out = side * length * (0.1 + 0.52 * order) * rng.uniform(0.9, 1.1)
+        rise = length * (1.05 - 0.3 * order) * (1 - 0.07 * state.wilt)
+        drop = length * (0.08 + 0.42 * order) + 9 * state.wilt
+        tired = state.wilt >= 2 and rng.random() < 0.25 * state.wilt
+        drawn.append((order, out, rise, drop, size, tired))
+    for order, out, rise, drop, size, tired in sorted(drawn, reverse=True):
+        path = _curve(
+            (x, canvas.soil_y - 8),
+            (x + out * 0.3, canvas.soil_y - 8 - rise),
+            (x + out, canvas.soil_y - 8 - rise + drop),
+            steps=70,
+        )
+        colors = TIRED if tired else KENTIA
+        back = 1 if order > 0.5 else 0
+        for i in range(26, 70, 2):
+            t = (i - 26) / 44
+            (px, py), (qx, qy) = path[i], path[i + 1]
+            heading = math.atan2(qy - py, qx - px)
+            reach = 30 * size * math.sin(math.pi * (0.16 + 0.8 * t)) ** 0.8
+            for row in (-1, 1):
+                fan = heading + row * (0.95 - 0.5 * t)
+                tip_x = px + math.cos(fan) * reach
+                tip_y = py + math.sin(fan) * reach + reach * 0.4 + 3 * state.wilt
+                leaflet = _curve((px, py), ((px + tip_x) / 2, (py + tip_y) / 2 - 3), (tip_x, tip_y))
+                for n, (lx, ly) in enumerate(leaflet):
+                    spot = (round(lx), round(ly))
+                    canvas[spot[0], spot[1] + 1] = colors[0]
+                    lit = 3 if row < 0 else 2
+                    canvas[spot] = colors[lit - back + (n < 8)]
+        for start, end in zip(path, path[1:], strict=False):
+            _line(canvas, start, end, colors=["", colors[4]])
+
+
 DRAWERS = {
+    "fiddle": _ficus,
+    "rubber": _ficus,
+    "strelitzia": _strelitzia,
+    "kentia": _kentia,
     "pothos": _pothos,
     "monstera": _monstera,
     "spider": _spider,
@@ -429,7 +735,19 @@ DRAWERS = {
 
 
 def _heart_leaf(
-    canvas, at, turn, droop, blade, size, wilt, rng, marbled=False, splits=0, holes=0, plain=False
+    canvas,
+    at,
+    turn,
+    droop,
+    blade,
+    size,
+    wilt,
+    rng,
+    fresh,
+    splits=0,
+    holes=0,
+    marbled=False,
+    plain=False,
 ) -> None:
     """Heart-shaped base, smooth edge, pointed tip. New leaves are furled and paler."""
     x, y = round(at[0]), round(at[1])
@@ -437,7 +755,6 @@ def _heart_leaf(
     along = (turn * math.cos(angle), math.sin(angle))
     broad = 0.36 if plain else 0.44 if marbled else 0.5
     half = blade * broad * (0.35 + 0.65 * size) * (1 - 0.13 * wilt)
-    fresh = GREENS if marbled or plain else DEEP_GREENS
     palette = TIRED if wilt >= 2 and rng.random() < 0.3 * wilt - 0.2 else fresh
     phase, marbled = rng.uniform(0, 9), marbled and rng.random() < 0.7
     reach, body = int(blade) + 4, {}
@@ -461,7 +778,7 @@ def _heart_leaf(
             if abs(v) < 0.5 and 0.1 < t < 0.85:
                 color = palette[4]
             elif marbled and marbling > 0.6:
-                color = CREAM
+                color = YELLOW
         canvas[x + px, y + py] = color
     for px, py in body:
         for q in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
@@ -513,55 +830,95 @@ def _line(canvas, start, end, thick=False, colors=STEM) -> None:
 
 
 def _glass(canvas, state: Look) -> None:
-    bottom, half = FOOT[1] - 1, 10
-    surface = RIM_Y + 4 + round((1 - state.water) * 12)
-    for y in range(RIM_Y, bottom + 1):
+    large = canvas.frame is LARGE
+    bottom, half = canvas.frame.foot[1] - 1, 14 if large else 10
+    surface = canvas.rim_y + 4 + round((1 - state.water) * (24 if large else 12))
+    for y in range(canvas.rim_y, bottom + 1):
         for x in range(-half, half + 1):
             if abs(x) == half or y == bottom:
-                canvas[CENTER + x, y] = GLASS[0]
+                canvas[canvas.center + x, y] = GLASS[0]
             elif y >= surface:
-                canvas[CENTER + x, y] = GLASS[1] if y == surface else WATER[x > -5]
-    for y in range(RIM_Y + 2, bottom - 3):
-        canvas[CENTER - half + 2, y] = GLASS[1]
-    stem_end = RIM_Y + 11
-    _line(canvas, (CENTER, RIM_Y + 5), (CENTER, stem_end), thick=True)
+                canvas[canvas.center + x, y] = GLASS[1] if y == surface else WATER[x > -5]
+    for y in range(canvas.rim_y + 2, bottom - 3):
+        canvas[canvas.center - half + 2, y] = GLASS[1]
+    stem_end = canvas.rim_y + 11
+    _line(canvas, (canvas.center, canvas.rim_y + 5), (canvas.center, stem_end), thick=True)
     rng = random.Random(state.shoots[0].seed + "roots")
     for i in range(7):
-        start = RIM_Y + 6 + i % 4 * 1.5
+        start = canvas.rim_y + 6 + i % 4 * 1.5
         drift, length = rng.uniform(-7, 7), rng.uniform(8, 13) * state.roots
         if length < 1 or (state.roots < 0.4 and i > 3):
             continue
-        path = _curve(
-            (CENTER, start), (CENTER + drift, start + 2), (CENTER + drift, start + length)
-        )
+        x = canvas.center + drift
+        path = _curve((canvas.center, start), (x, start + 2), (x, start + length))
         for x, y in path:
             if y < bottom - 1:
                 canvas[round(x), round(y)] = ROOT[i % 3 > 0]
 
 
-def _pot(canvas, state: Look) -> None:
-    colors = POTS[state.pot]
+def _root_ball(canvas) -> None:
+    """Soil held together by roots, as it comes out of a pot."""
+    size, rng = canvas.frame, random.Random(5)
+    half, tall = size.pot_half * 0.68, round(size.pot_height * 0.72)
+    for y in range(tall):
+        wide = round(half * (1 - 0.35 * (y / tall) ** 2))
+        for x in range(-wide, wide + 1):
+            edge = abs(x) == wide or y == tall - 1
+            root = rng.random() < 0.16
+            canvas[canvas.center + x, canvas.soil_y + y] = (
+                WET_SOIL[0] if edge else ROOT[0] if root else DRY_SOIL[rng.random() < 0.5]
+            )
 
-    def shade(f: float) -> int:
+
+def _pot(canvas, shape: str, pot: str, wet: bool) -> None:
+    if shape == "bare":
+        _root_ball(canvas)
+        return
+    colors, size = POTS[pot], canvas.frame
+    rim, tall = size.pot_half, size.pot_height
+    lip = round(tall * 0.22)
+
+    def half_width(y: int) -> float:
+        t = y / (tall - 1)
+        if shape == "classic":
+            return rim if y < lip else rim * (0.83 - 0.24 * (t - 0.22) / 0.78)
+        if shape == "round":
+            return rim * (0.86 + 0.16 * math.sin(math.pi * min(1, t * 1.25))) * (1 - 0.42 * t**4)
+        if shape == "basket":
+            return rim * (0.97 - 0.12 * t)
+        return rim * 0.92  # cylinder and footed
+
+    def tone(f: float) -> int:
         return 4 if 0.13 < f < 0.24 else 3 if f < 0.52 else 2 if f < 0.81 else 1
 
-    for y in range(6):
-        for x in range(-17, 18):
-            edge = abs(x) == 17 or y in (0, 5)
-            if abs(x) == 17 and y in (0, 5):
-                continue
-            canvas[CENTER + x, SOIL_Y + y] = colors[0 if edge else shade((x + 17) / 34)]
-    soil = WET_SOIL if state.wet else DRY_SOIL
-    for x in range(-14, 15):
-        canvas[CENTER + x, SOIL_Y] = soil[0]
-        canvas[CENTER + x, SOIL_Y + 1] = soil[(x * 7) % 5 != 0]
-    for y in range(6, 27):
-        half = 14 - (y - 6) / 5
-        for x in range(-14, 15):
-            if abs(x) > half + 0.5:
-                continue
-            tone = shade((x + half) / (2 * half))
-            if y < 8:
-                tone = max(1, tone - 1)
-            edge = abs(x) > half - 0.5 or y == 26
-            canvas[CENTER + x, SOIL_Y + y] = colors[0 if edge else tone]
+    body = tall - round(tall * 0.24) if shape == "footed" else tall
+    if shape == "footed":
+        for side in (-1, 1):
+            for y in range(body - 1, tall):
+                x = canvas.center + side * round(rim * 0.62 + (y - body) * 0.2)
+                for dx in range(-2, 3):
+                    wood = BARK[0] if abs(dx) == 2 or y == tall - 1 else BARK[2 if dx < 0 else 1]
+                    canvas[x + dx, canvas.soil_y + y] = wood
+    for y in range(body):
+        half = half_width(y)
+        whole = int(half + 0.5)
+        for x in range(-whole, whole + 1):
+            shade = tone((x + half) / (2 * half))
+            edge = abs(x) >= whole or y == body - 1
+            if shape == "classic":
+                edge = edge or y in (0, lip - 1)
+                if lip <= y < lip + 2:
+                    shade = max(1, shade - 1)  # the shadow under the rim
+                if abs(x) == whole and y in (0, lip - 1):
+                    continue
+            elif shape == "basket" and not edge:
+                weave = (x // 3 + y // 3) % 2
+                shade = max(1, shade - 1) if weave else shade
+                if y % 3 == 2:
+                    shade = max(1, shade - 1)
+            canvas[canvas.center + x, canvas.soil_y + y] = colors[0 if edge else shade]
+    soil = WET_SOIL if wet else DRY_SOIL
+    inner = round(half_width(0)) - 3
+    for x in range(-inner, inner + 1):
+        canvas[canvas.center + x, canvas.soil_y] = soil[0]
+        canvas[canvas.center + x, canvas.soil_y + 1] = soil[(x * 7) % 5 != 0]

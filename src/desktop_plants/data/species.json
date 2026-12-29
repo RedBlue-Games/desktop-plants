@@ -70,5 +70,53 @@
     "soggy_above": 0.7,
     "root_days": 15,
     "about": "A tight rosette of fleshy leaves that store water. It wants a good soak, then dry soil. Older plants surround themselves with offsets that can be pulled off and potted."
+  },
+  {
+    "id": "fiddle_leaf_fig",
+    "name": "Fiddle-leaf Fig",
+    "scientific_name": "Ficus lyrata",
+    "habit": "fiddle",
+    "growth_rate": 0.8,
+    "water_use_per_day": 0.08,
+    "dry_below": 0.2,
+    "soggy_above": 0.85,
+    "root_days": 14,
+    "about": "A tree from tropical West Africa, named after its violin-shaped leaves. It grows as a single trunk until you cut it, then branches."
+  },
+  {
+    "id": "rubber_plant",
+    "name": "Rubber Plant",
+    "scientific_name": "Ficus elastica",
+    "habit": "rubber",
+    "growth_rate": 0.9,
+    "water_use_per_day": 0.07,
+    "dry_below": 0.15,
+    "soggy_above": 0.85,
+    "root_days": 12,
+    "about": "A sturdy fig with thick, glossy leaves. This dark form is often sold as 'Burgundy'. Each new leaf unrolls from a red sheath at the tip."
+  },
+  {
+    "id": "giant_strelitzia",
+    "name": "Giant Bird of Paradise",
+    "scientific_name": "Strelitzia nicolai",
+    "habit": "strelitzia",
+    "growth_rate": 0.7,
+    "water_use_per_day": 0.1,
+    "dry_below": 0.2,
+    "soggy_above": 0.9,
+    "root_days": 15,
+    "about": "Leaves like a banana's stand in a flat fan. They tear along the veins as they age, which lets the wind through. Pups at its foot can be lifted out."
+  },
+  {
+    "id": "kentia_palm",
+    "name": "Kentia Palm",
+    "scientific_name": "Howea forsteriana",
+    "habit": "kentia",
+    "growth_rate": 0.6,
+    "water_use_per_day": 0.06,
+    "dry_below": 0.15,
+    "soggy_above": 0.85,
+    "root_days": 15,
+    "about": "A patient palm from Lord Howe Island with long, arching fronds. It has a single growing point, so it can't be grown from cuttings, only from seed."
   }
 ]

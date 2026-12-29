@@ -1,5 +1,5 @@
 from desktop_plants import save
-from desktop_plants.furniture import Furniture
+from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden
 
 
@@ -49,3 +49,18 @@ def test_version_2_plants_get_shoots(tmp_path):
     plant = save.load(path).garden.plants[0]
     assert plant.name == "Old"
     assert plant.leaves > 3
+
+
+def test_version_4_furniture_grows_from_the_floor_up(tmp_path):
+    path = tmp_path / "garden.json"
+    path.write_text(
+        '{"version": 4, "garden": {"simulated_until": 1, "plants": []},'
+        ' "positions": {"t": [100, 500], "w": [50, 60], "a": [120, 500], "b": [90, 372],'
+        ' "rack": [1, 1]}, "furniture": [{"kind": "table", "wood": "oak", "id": "t"},'
+        ' {"kind": "window", "wood": "oak", "id": "w"}],'
+        ' "resting": {"a": "t", "b": "w"}, "settings": {"size": 3}}'
+    )
+    data = save.load(path)
+    assert data.positions == {"t": [100, 392], "w": [14, -54], "a": [120, 392], "b": [90, 372]}
+    window = KINDS["window"]
+    assert data.positions["w"][1] + window.surfaces[0].y * 3 == data.positions["b"][1]

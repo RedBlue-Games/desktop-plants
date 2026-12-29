@@ -95,6 +95,21 @@ HABITS = {
         offset_leaves=9,
         offset_rooted=True,
     ),
+    "fiddle": Habit(days_per_leaf=3.0, max_nodes=21, starter_leaves=8, buds=2),
+    "rubber": Habit(days_per_leaf=2.8, max_nodes=21, starter_leaves=8, buds=2),
+    "strelitzia": Habit(
+        days_per_leaf=5.0,
+        shown_nodes=9,
+        starter_leaves=5,
+        offset="pup",
+        offsets=3,
+        first_offset=14.0,
+        days_per_offset=8.0,
+        offset_ready=10.0,
+        offset_leaves=3,
+        offset_rooted=True,
+    ),
+    "kentia": Habit(days_per_leaf=9.0, shown_nodes=8, starter_leaves=5),  # only from seed
 }
 
 

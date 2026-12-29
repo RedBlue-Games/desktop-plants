@@ -240,7 +240,7 @@ class GardenBook(PixelWindow):
         page.text(RIGHT, TOP + 11, species.scientific_name, FADED, italic=True)
 
         drawing = self.desktop.pictures[plant.id].drawing
-        page.picture(drawing, RIGHT + 48, TOP + 14, plant_art.WIDTH, plant_art.HEIGHT)
+        page.picture(drawing, RIGHT + 60, TOP + 24, PAGE - 60, 106)
         y = TOP + 28
         page.text(RIGHT, y, plant.status, width=70)
         page.text(RIGHT, y + LINE, f"{plant.leaves} leaves")
@@ -265,16 +265,15 @@ class GardenBook(PixelWindow):
             page.button(RIGHT + 84, y, "Yes", lambda: self._remove(plant), color="#e8b7a4")
             page.button(RIGHT + 122, y, "Keep it", self._settle)
             return
-        for i, (pot, colors) in enumerate(plant_art.POTS.items()):
-            if not plant.in_glass:
-                page.swatch(
-                    RIGHT + i * 18,
-                    y + 1,
-                    colors[2],
-                    plant.pot == pot,
-                    lambda pot=pot: self.desktop.set_pot(plant, pot),
-                )
+        if not plant.in_glass:
+            page.button(RIGHT, y, "New pot", lambda: self._to_bench(plant))
+        elif plant.rooted >= 1:
+            page.button(RIGHT, y, "Plant it", lambda: self._to_bench(plant))
         page.button(RIGHT + 104, y, "Give away", self._ask_remove)
+
+    def _to_bench(self, plant: Plant) -> None:
+        self.close()
+        self.desktop.repot(plant)
 
     def _rename(self, plant: Plant) -> None:
         self.typing = plant.name
@@ -314,16 +313,21 @@ class GardenBook(PixelWindow):
             sample = Plant(species.id, species.name, 0, id=species.id)
             return plant_art.draw(Look(species.habit, sample.shoots, 14)).image
 
-        image = self._drawing(species.id, draw).copy(0, 21, plant_art.WIDTH, 72)
-        page.picture(image, RIGHT + 28, TOP + 20, plant_art.WIDTH, 72)
+        page.picture(self._drawing(species.id, draw), RIGHT, TOP + 26, PAGE, 66)
         days = (1 - species.dry_below) / species.water_use_per_day
         rooting = f"Cuttings root in {species.root_days:.0f} days."
+        if species.habit == "kentia":
+            rooting = "It can't be propagated."
         if HABITS[species.habit].offset_rooted:
             rooting = "Its pups already have roots."
         facts = f"A full watering lasts {days:.0f} days. {rooting}"
         y = page.paragraph(RIGHT, TOP + 94, PAGE, species.about)
         page.paragraph(RIGHT, y + 2, PAGE, facts, LEAF_DARK)
-        page.button(RIGHT, 226, "Bring one home", lambda: self.desktop.add_plant(species.id))
+        page.button(RIGHT, 226, "Bring one home", lambda: self._bring_home(species.id))
+
+    def _bring_home(self, species_id: str) -> None:
+        self.close()
+        self.desktop.pot_new(species_id)
 
     # Furniture
 
@@ -393,9 +397,7 @@ class GardenBook(PixelWindow):
             page.box(x, y, 140, 62, LEAF if chosen else SHADE if hover else "#fdf6e3", EDGE)
             image = self._drawing(
                 ("scene", name),
-                lambda name=name: backdrop.draw(name, 384, 216).scaled(
-                    134, 45, Qt.AspectRatioMode.IgnoreAspectRatio
-                ),
+                lambda name=name: backdrop.draw(name, 402, 135, 112).scaled(134, 45),
             )
             page.painter.drawImage(x + 3, y + 3, image)
             page.centered(x, y + 48, 140, title, color="#ffffff" if chosen else INK)
@@ -403,7 +405,7 @@ class GardenBook(PixelWindow):
             page.button(
                 RIGHT + 14, 229, "My own wallpaper", lambda: self.desktop.set_background("")
             )
-        page.text(LEFT + 14, 230, "Changes your wallpaper", FADED)
+        page.text(LEFT + 14, 230, "Only while the game is open", FADED)
 
     # Settings
 
@@ -438,16 +440,15 @@ class GardenBook(PixelWindow):
             x = 4 + page.button(
                 x, y + 97, name, lambda size=size: desktop.set_size(size), color=color
             )
-        page.button(LEFT, y + 126, "Bring the tool rack here", desktop.fetch_rack)
+        page.button(LEFT, y + 126, "Bring my tools here", desktop.fetch_tools)
         page.button(LEFT, 226, "Leave the garden", QGuiApplication.quit, color="#e8b7a4")
 
         self._title(page, RIGHT, "How to garden")
         y = TOP + 18
         for words in (
-            "Take a tool from the rack, then click a plant. Right-click, or click the rack, "
-            "to hang it back.",
+            "Click a tool to pick it up, then click a plant. Right-click to put it back.",
             "The can waters. The shears cut stems and runners at the red marks.",
-            "The trowel moves rooted cuttings into pots and lifts out pups.",
+            "The trowel repots plants, pots rooted cuttings and lifts out pups.",
             "Click a plant to see how it is doing. Right-click it for its page in this book.",
             "While the garden is locked, use the plant icon next to the clock.",
         ):

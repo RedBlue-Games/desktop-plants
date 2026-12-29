@@ -49,6 +49,26 @@ Research so far used search summaries of these pages, not the full papers.
 - Estimate: leaf count, growth rate, and offsets after about 20 days.
 - Simplified: only offsets can be taken, and too much water slows growth instead of rotting the roots.
 
+## Fiddle-leaf Fig, *Ficus lyrata*
+
+- Sourced: alternate leaves. [UF/IFAS](https://ask.ifas.ufl.edu/publication/st254)
+- Sourced: leaves up to 45 cm long and 30 cm broad, though usually smaller. [Wikipedia](https://en.wikipedia.org/wiki/Ficus_lyrata)
+- Estimate: 18 cm leaves on a young plant, one new leaf every 3 growth days, two branches below a cut.
+
+## Rubber Plant, *Ficus elastica*
+
+- Sourced: glossy oval leaves, 10 to 35 cm long and 5 to 15 cm broad. [Wikipedia](https://en.wikipedia.org/wiki/Ficus_elastica)
+- Estimate: 15 cm leaves of a dark form, a red sheath around the newest leaf, growth rate, two branches below a cut.
+
+## Giant Bird of Paradise, *Strelitzia nicolai*
+
+- Sourced: large banana-like leaves that shred along the veins with age. 8 to 12 m tall outdoors, much smaller in a pot. [RHS](https://www.rhs.org.uk/plants/82161/strelitzia-nicolai/details)
+- Estimate: leaves in a flat fan, stalk length, one new leaf every 5 growth days, pups after about 20 days.
+
+## Kentia Palm, *Howea forsteriana*
+
+- Estimate: everything, including its slow growth and that it can only be raised from seed. No source has been checked yet.
+
 ## Pruning and rooting
 
 - Simplified: a cut stem sprouts one new shoot from the node below after 4 growth days. Basil sprouts two. All cuttings root if kept in water.

@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QLockFile, QStandardPaths
 from PySide6.QtWidgets import QApplication
 
+from desktop_plants import palette
 from desktop_plants.desktop import Desktop
 
 
@@ -15,7 +16,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="desktop-plants")
     parser.add_argument("--data-dir", type=Path, help="where to keep the save and log")
     parser.add_argument("--speed", type=float, default=1.0, help="simulation speed (1 = real time)")
+    parser.add_argument("--palette", choices=palette.PALETTES, help="try other colors")
     args = parser.parse_args()
+    if args.palette:
+        palette.use(args.palette)
     if args.speed <= 0:
         parser.error("--speed must be above 0")
 
@@ -37,5 +41,6 @@ def main() -> None:
         sys.exit("Desktop Plants is already running.")
 
     desktop = Desktop(data_dir / "garden.json", args.speed)
-    app.aboutToQuit.connect(desktop.save)
+    desktop.enter()
+    app.aboutToQuit.connect(desktop.leave)
     sys.exit(app.exec())

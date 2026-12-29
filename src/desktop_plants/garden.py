@@ -35,6 +35,7 @@ class Plant:
     in_glass: bool = False
     root_days: float = 0.0
     pot: str = "terracotta"
+    pot_shape: str = "classic"
     journal: list[tuple[float, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -80,12 +81,16 @@ class Plant:
             return []
         return botany.cut_points(self.species.habit, self.shoots, self.growth_days)
 
-    def move_to_pot(self, now: float) -> None:
-        if not self.in_glass or self.rooted < 1:
-            raise ValueError("only a rooted cutting can be potted")
-        self.in_glass = False
-        self.moisture = 0.6
-        self.note(now, "Moved into a pot")
+    def move_to_pot(self, now: float, shape: str = "classic", pot: str = "terracotta") -> None:
+        if self.in_glass and self.rooted < 1:
+            raise ValueError("this cutting has no roots yet")
+        if self.in_glass:
+            self.in_glass = False
+            self.moisture = 0.6
+            self.note(now, "Moved into a pot")
+        elif (shape, pot) != (self.pot_shape, self.pot):
+            self.note(now, "Got a new pot")
+        self.pot_shape, self.pot = shape, pot
 
     def step(self, days: float) -> None:
         species = self.species
@@ -110,8 +115,8 @@ class Garden:
     simulated_until: float  # real timestamp the simulation has caught up to
     plants: list[Plant] = field(default_factory=list)
 
-    def add(self, species_id: str, now: float) -> Plant:
-        plant = Plant(species_id, all_species()[species_id].name, planted_at=now)
+    def add(self, species_id: str, now: float, **details) -> Plant:
+        plant = Plant(species_id, all_species()[species_id].name, planted_at=now, **details)
         plant.note(now, "Joined the garden")
         self.plants.append(plant)
         return plant
@@ -134,6 +139,7 @@ class Garden:
             shoots=botany.regrow_piece(habit, piece),
             in_glass=not rooted,
             pot=parent.pot,
+            pot_shape=parent.pot_shape,
         )
         parent.note(now, "A young plant was separated" if offset else "A cutting was taken")
         cutting.note(now, f"Taken from {parent.name}")

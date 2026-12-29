@@ -32,12 +32,18 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 5. **Garden book (done):** family tree, journals, species notes. Pot colors.
 6. **Furniture and own look (done):** shelves, tables, stands, hanging planter, a window that follows the time of day, game-styled menus.
 7. **More species and sound (done):** Snake Plant, Basil, *Echeveria*, synthesized sounds.
-8. **Tools and book (done):** tools on a rack replace menus, a pixel-art book holds everything else, watering animation, backgrounds.
-9. **Pacing and balance** from playtests, ongoing.
-10. **Public release** with a download (next).
+8. **Tools and book (done):** tools replace menus, a pixel-art book holds everything else, watering animation, backgrounds.
+9. **One world (done):** one scale and palette for everything, rooms with floors, large floor plants, pot shapes, a potting bench, tools that stand anywhere.
+10. **Pacing and balance** from playtests, ongoing.
+11. **Public release** with a download (next).
 
 Later ideas: seasons, flowering, visitors, photo mode, sharing, terrariums, bonsai.
 
 ## Art direction
 
 Larger pixel art with individually recognizable stems and leaves, so pruning can target them. Integer scaling only.
+
+- **One scale:** 2 art pixels are 1 cm. Measure the real object before drawing it.
+- **One palette:** `palette.py` maps every color to the nearest palette color. Never paint around it. Only contact shadows are see-through.
+- **Plants stand out:** rooms use pale, low-contrast colors and no saturated greens. Everything is seen straight from the front and lit from the upper left.
+- **Nothing floats in a room:** pots, tools and standing furniture drop to the floor. On the player's own wallpaper, things stay where they are put.

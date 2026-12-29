@@ -21,16 +21,19 @@ python dev.py setup
 python dev.py run
 ```
 
-- **Drag** plants, furniture and the tool rack to move them. A plant dropped near a surface snaps onto it.
-- **Take a tool** from the rack, then click a plant. Right-click, or click the rack, to hang it back.
+- **Drag** plants, tools and furniture to move them. Pots and tools snap onto a surface close by.
+- **Click a tool** to pick it up, then click a plant. Right-click, or click where it stood, to put it back.
   - The **watering can** waters.
-  - The **shears** cut stems and runners at the marks. The piece goes into a glass of water to root.
-  - The **trowel** moves rooted cuttings into pots, and lifts out the pups of Snake Plants and Mexican Snowballs.
+  - The **shears** cut stems and runners at the red marks. The piece goes into a glass of water to root.
+  - The **trowel** repots plants, pots rooted cuttings, and lifts out pups.
+- **Potting** happens at a bench: choose a pot and color, scoop in soil, then set the plant in.
 - **Click** a plant to see how it is doing.
-- **Right-click** a plant or furniture to open its page in the **garden book**, which also hangs on the rack. The book holds your plants, the species, furniture, backgrounds and settings.
+- **Right-click** a plant or furniture to open its page in the **garden book**, or click the book itself. It holds your plants, the species, furniture, rooms and settings.
 - **Quit** on the book's settings page or from the tray icon.
 
-Backgrounds replace your Windows wallpaper until you choose "My own wallpaper" on the book's Room page. That brings back a picture or plain color. A slideshow has to be turned on again in Windows settings.
+Rooms replace your Windows wallpaper while the game is open. You get your own back when you leave. A slideshow has to be turned on again in Windows settings.
+
+Try other colors with `python dev.py fast --palette aap` (or `resurrect`, `lospec500`, `apollo`).
 
 ## Develop
 
@@ -48,9 +51,11 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/plant_art.py`: draws plants leaf by leaf. Preview with `tools/preview_art.py`
 - `src/desktop_plants/furniture.py`: furniture drawings and the surfaces plants stand on
 - `src/desktop_plants/desktop.py`: windows, dragging, using tools and the tray
-- `src/desktop_plants/tools.py`: tools, their rack and the watering animation
+- `src/desktop_plants/tools.py`: tools and the watering animation
+- `src/desktop_plants/potting.py`: the potting bench
+- `src/desktop_plants/palette.py`: the one palette every sprite is drawn in
 - `src/desktop_plants/pixelui.py`: the small pixel-art interface kit
-- `src/desktop_plants/backdrop.py`: backgrounds
+- `src/desktop_plants/backdrop.py`: rooms
 - `src/desktop_plants/theme.py`: the tray menu
 - `src/desktop_plants/book.py`: the garden book
 - `src/desktop_plants/sounds.py`: short synthesized sounds

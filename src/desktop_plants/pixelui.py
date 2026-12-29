@@ -3,8 +3,10 @@
 from collections.abc import Callable
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPixmap
+from PySide6.QtGui import QFont, QFontMetrics, QImage, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import QWidget
+
+from desktop_plants import palette
 
 INK, FADED = "#4a2c20", "#9a8468"
 PAPER, SHADE, EDGE = "#f8edd2", "#ead9b2", "#cbb68a"
@@ -34,7 +36,7 @@ class Page:
         self.hits: list[tuple[QRect, Callable[[], None]]] = []
 
     def fill(self, x: int, y: int, width: int, height: int, color: str) -> None:
-        self.painter.fillRect(x, y, width, height, QColor(color))
+        self.painter.fillRect(x, y, width, height, palette.color(color))
 
     def box(self, x: int, y: int, width: int, height: int, color: str, line: str = INK) -> None:
         """A filled box with clipped corners."""
@@ -55,7 +57,7 @@ class Page:
         if width:
             words = metrics.elidedText(words, Qt.TextElideMode.ElideRight, width)
         self.painter.setFont(chosen)
-        self.painter.setPen(QColor(color))
+        self.painter.setPen(palette.color(color))
         self.painter.drawText(x, y + metrics.ascent(), words)
         return x + metrics.horizontalAdvance(words)
 
@@ -106,6 +108,8 @@ class Page:
 
     def picture(self, image: QImage, x: int, y: int, width: int, height: int) -> None:
         """Center an image in an area, cropping its empty border and halving it if too big."""
+        solid = QRegion(QPixmap.fromImage(image).mask()).boundingRect()
+        image = image.copy(solid) if solid.isValid() else image
         while image.width() > width or image.height() > height:
             image = image.scaled(image.width() // 2, image.height() // 2)
         self.painter.drawImage(

@@ -1,13 +1,18 @@
-"""Things to put plants on. Each kind has a drawing and the surfaces pots can stand on."""
+"""Things to put plants on. Each kind has a drawing and the surfaces pots can stand on.
+
+Sizes are real: 2 art pixels are 1 cm.
+"""
 
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QImage
+
+from desktop_plants import palette
 
 WOODS = {  # outline, dark, middle, light, highlight
-    "oak": ["#5a3a20", "#93643a", "#b98450", "#d3a26a", "#e8c290"],
+    "oak": ["#4d2b32", "#ad7757", "#c09473", "#d7b594", "#e7d5b3"],
     "walnut": ["#2f1d15", "#54352a", "#70493a", "#8c6049", "#ab7f63"],
     "white": ["#6d6a66", "#b5b1aa", "#d8d4cb", "#ece9e1", "#fbfaf5"],
     "sage": ["#2f4a40", "#53776a", "#74998a", "#98b9a9", "#c0d8ca"],
@@ -42,6 +47,7 @@ class Kind:
     height: int
     surfaces: tuple[Surface, ...]
     draw: Callable[["Painter"], None]
+    on_wall: bool = False
 
 
 class Painter:
@@ -54,7 +60,7 @@ class Painter:
     def dot(self, x: float, y: float, color: str) -> None:
         x, y = round(x), round(y)
         if 0 <= x < self.width and 0 <= y < self.height:
-            self.image.setPixelColor(x, y, QColor(color))
+            self.image.setPixel(x, y, palette.argb(color))
 
     def plank(self, x: int, y: int, width: int, height: int) -> None:
         """A horizontal board: lit from above, with a little grain."""
@@ -121,7 +127,7 @@ def _ladder(p: Painter) -> None:
 def _stool(p: Painter) -> None:
     p.leg((7, 5), (4, p.height - 1))
     p.leg((p.width - 12, 5), (p.width - 9, p.height - 1))
-    p.plank(8, p.height - 9, p.width - 16, 3)
+    p.plank(9, p.height - 16, p.width - 18, 4)
     p.plank(0, 0, p.width, 6)
 
 
@@ -176,13 +182,13 @@ def _window(p: Painter) -> None:
 
 LADDER_SURFACES = (Surface(8, 92, 8), Surface(8, 92, 84), Surface(8, 92, 160))
 KINDS = {
-    "shelf": Kind("Wall shelf", 96, 13, (Surface(0, 96, 0),), _wall_shelf),
-    "long_shelf": Kind("Long wall shelf", 160, 13, (Surface(0, 160, 0),), _wall_shelf),
-    "hanger": Kind("Hanging planter", 44, 104, (Surface(0, 44, 94),), _hanger),
-    "window": Kind("Window", 116, 112, (Surface(0, 116, 104),), _window),
-    "stand": Kind("Plant stand", 44, 58, (Surface(0, 44, 0),), _stand),
-    "stool": Kind("Low stool", 52, 24, (Surface(0, 52, 0),), _stool),
-    "table": Kind("Side table", 104, 56, (Surface(0, 104, 0),), _table),
+    "shelf": Kind("Wall shelf", 96, 13, (Surface(0, 96, 0),), _wall_shelf, True),
+    "long_shelf": Kind("Long wall shelf", 160, 13, (Surface(0, 160, 0),), _wall_shelf, True),
+    "hanger": Kind("Hanging planter", 44, 104, (Surface(0, 44, 94),), _hanger, True),
+    "window": Kind("Window", 140, 150, (Surface(0, 140, 142),), _window, True),
+    "stand": Kind("Plant stand", 44, 84, (Surface(0, 44, 0),), _stand),
+    "stool": Kind("Low stool", 52, 48, (Surface(0, 52, 0),), _stool),
+    "table": Kind("Side table", 104, 92, (Surface(0, 104, 0),), _table),
     "ladder": Kind("Ladder shelf", 100, 186, LADDER_SURFACES, _ladder),
 }
 
@@ -199,4 +205,8 @@ def draw(kind: str, wood: str, sky: str = "day") -> QImage:
     shape = KINDS[kind]
     painter = Painter(shape.width, shape.height, wood, sky)
     shape.draw(painter)
-    return painter.image
+    if shape.on_wall:
+        return painter.image
+    image = painter.image.copy(0, 0, shape.width, shape.height + 2)
+    palette.cast_shadow(image, shape.height, 0, shape.width - 1)
+    return image
