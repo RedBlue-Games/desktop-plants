@@ -8,6 +8,7 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 - Growth comes from elapsed real time, including while the game is closed. Watering only fills the soil.
 - Growth is a little faster than nature: a healthy Pothos shows its first change after a day and is lush in about 18 days. Other species scale from that.
 - Neglected plants pause and wilt. They never die, and they recover after watering.
+- Do things with tools in the garden, and look things up in the book. No system-style menus or dialogs, except the tray menu.
 - No coins, streaks, daily rewards or energy. Progress is knowledge, collection and decoration.
 - Propagation is the signature mechanic: cut, root in water, pot, and remember the parent.
 
@@ -31,8 +32,9 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 5. **Garden book (done):** family tree, journals, species notes. Pot colors.
 6. **Furniture and own look (done):** shelves, tables, stands, hanging planter, a window that follows the time of day, game-styled menus.
 7. **More species and sound (done):** Snake Plant, Basil, *Echeveria*, synthesized sounds.
-8. **Pacing and balance** from playtests, ongoing.
-9. **Public release** with a download (next).
+8. **Tools and book (done):** tools on a rack replace menus, a pixel-art book holds everything else, watering animation, backgrounds.
+9. **Pacing and balance** from playtests, ongoing.
+10. **Public release** with a download (next).
 
 Later ideas: seasons, flowering, visitors, photo mode, sharing, terrariums, bonsai.
 

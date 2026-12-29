@@ -1,9 +1,9 @@
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QKeyEvent, QMouseEvent
 
-from desktop_plants import autostart, sounds
-from desktop_plants.book import GardenBook
+from desktop_plants import autostart, backdrop, sounds, tools
+from desktop_plants.book import TABS
 from desktop_plants.desktop import Desktop
 from desktop_plants.furniture import KINDS
 
@@ -13,12 +13,16 @@ def desktop(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(autostart, "is_enabled", lambda: False)
     monkeypatch.setattr(autostart, "set_enabled", lambda on: None)
     monkeypatch.setattr(sounds, "play", lambda name: None)
+    wallpapers = ["C:/mine.jpg"]  # never touch the real one
+    monkeypatch.setattr(backdrop, "current_wallpaper", lambda: wallpapers[-1])
+    monkeypatch.setattr(backdrop, "set_wallpaper", lambda path: not wallpapers.append(path))
     desktop = Desktop(tmp_path / "garden.json")
     for plant in desktop.garden.plants:
         for _ in range(35):
             plant.moisture = 0.7
             plant.step(1)
     desktop.tick()
+    desktop.wallpapers = wallpapers
     return desktop
 
 
@@ -107,26 +111,104 @@ def test_layout_survives_a_restart(desktop):
         assert {k: i.pos() for k, i in after.items()} == {k: i.pos() for k, i in before.items()}
 
 
-@pytest.mark.parametrize("index", range(3))
-def test_clicking_a_marker_takes_a_cutting(desktop, index):
-    plant = desktop.garden.plants[index]
-    desktop.start_pruning(plant)
-    item = desktop.items[plant.id]
-    assert item.markers
-    mouse(item, QEvent.Type.MouseButtonPress, next(iter(item.markers.values())))
-    cutting = desktop.garden.plants[-1]
-    assert cutting.parent_id == plant.id
-    assert cutting.id in desktop.items
-    assert not item.markers
+def finish_effects(desktop):
+    while desktop.effects:
+        next(iter(desktop.effects.values())).advance()
 
 
-def test_clicking_elsewhere_cancels_pruning(desktop):
+def click(item, spot):
+    mouse(item, QEvent.Type.MouseButtonPress, spot)
+    mouse(item, QEvent.Type.MouseButtonRelease, spot)
+
+
+def take(desktop, tool):
+    x = tools.SLOTS[tool] + tools.TOOL_WIDTH // 2
+    click(desktop.furniture_items["rack"], QPoint(x, 20) * desktop.settings.size)
+
+
+def test_every_tool_can_be_taken_swapped_and_hung_back(desktop):
+    for tool in (tools.CAN, tools.SHEARS, tools.TROWEL):
+        take(desktop, tool)
+        assert desktop.held.name == tool
+    take(desktop, tools.TROWEL)
+    assert desktop.held is None
+    take(desktop, tools.CAN)
+    item = next(iter(desktop.items.values()))
+    mouse(item, QEvent.Type.MouseButtonPress, QPoint(5, 5), Qt.MouseButton.RightButton)
+    assert desktop.held is None
+    assert not desktop.book.isVisible()
+
+
+def test_the_rack_can_be_dragged_by_its_board(desktop):
+    rack = desktop.furniture_items["rack"]
+    before = rack.pos()
+    drag(rack, QPoint(-60, 10))
+    assert rack.pos() == before + QPoint(-60, 10)
+    assert desktop.held is None
+
+
+def test_the_can_waters_once_per_pour(desktop):
     plant = desktop.garden.plants[0]
-    desktop.start_pruning(plant)
+    plant.moisture = 0.3
+    take(desktop, tools.CAN)
+    for _ in range(3):
+        click(desktop.items[plant.id], QPoint(100, 100))
+    assert plant.moisture < 0.31
+    finish_effects(desktop)
+    assert plant.moisture == pytest.approx(0.7, abs=0.01)
+
+
+def test_removing_a_plant_while_it_is_watered_is_safe(desktop):
+    plant = desktop.garden.plants[0]
+    desktop.pour(plant)
+    desktop.remove(plant)
+    finish_effects(desktop)
+    assert plant not in desktop.garden.plants
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_shears_cut_and_the_trowel_pots(desktop, index):
+    plant = desktop.garden.plants[index]
     item = desktop.items[plant.id]
-    mouse(item, QEvent.Type.MouseButtonPress, QPoint(0, 0))
-    assert not item.markers
-    assert len(desktop.garden.plants) == 3
+    take(desktop, tools.SHEARS)
+    item.set_markers(desktop._markers(plant))
+    click(item, next(iter(item.markers.values())))
+    finish_effects(desktop)
+    cutting = desktop.garden.plants[-1]
+    assert (cutting.parent_id, cutting.in_glass) == (plant.id, True)
+
+    take(desktop, tools.TROWEL)
+    glass = desktop.items[cutting.id]
+    click(glass, QPoint(150, 200))
+    assert cutting.in_glass  # no roots yet
+    cutting.root_days = 100
+    glass.set_markers(desktop._markers(cutting))
+    click(glass, next(iter(glass.markers.values())))
+    assert not cutting.in_glass
+
+
+def test_the_trowel_lifts_pups_but_shears_do_not(desktop):
+    desktop.add_plant("snake_plant")
+    plant = desktop.garden.plants[-1]
+    for _ in range(80):
+        plant.moisture = 0.5
+        plant.step(1)
+    desktop.tick()
+    take(desktop, tools.SHEARS)
+    assert not desktop._markers(plant)
+    take(desktop, tools.TROWEL)
+    desktop.cut(plant, next(iter(desktop._markers(plant))))
+    assert not desktop.garden.plants[-1].in_glass
+
+
+def test_backgrounds_remember_the_players_wallpaper(desktop):
+    desktop.set_background("night")
+    desktop.set_background("brick")
+    assert desktop.settings.own_wallpaper == "C:/mine.jpg"
+    assert desktop.wallpapers[-1].endswith(backdrop.FILE_NAME)
+    desktop.set_background("")
+    assert desktop.wallpapers[-1] == "C:/mine.jpg"
+    assert desktop.settings.background == ""
 
 
 def test_resizing_keeps_plants_on_their_furniture(desktop):
@@ -149,12 +231,70 @@ def test_settings_survive_a_restart(desktop):
     assert flags & Qt.WindowType.WindowTransparentForInput
 
 
-def test_menus_and_book_open_for_every_plant(desktop):
+def press_key(book, key, text=""):
+    event = QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, text)
+    book.keyPressEvent(event)
+
+
+def test_every_page_of_the_book_opens(desktop):
     plant = desktop.garden.plants[0]
     desktop.cut(plant, plant.cut_points()[0])
+    for tab, _, _ in TABS:
+        desktop.open_book(tab)
+        while desktop.book.turning > 0:
+            desktop.book._turn()
+        assert len(desktop.book.hits) > len(TABS)
     for each in desktop.garden.plants:
-        assert desktop._build_plant_menu(each).actions()
-    for piece in desktop.data.furniture:
-        assert desktop._build_furniture_menu(piece).actions()
+        desktop.open_book("plants", plant_id=each.id)
+        assert desktop.book.plant_id == each.id
+
+
+def test_book_works_for_an_empty_garden(desktop):
+    for plant in list(desktop.garden.plants):
+        desktop.remove(plant)
+    for piece in list(desktop.data.furniture):
+        desktop.remove_furniture(piece)
+    for tab, _, _ in TABS:
+        desktop.open_book(tab)
+
+
+def test_long_plant_lists_scroll_to_the_right_page(desktop):
+    for _ in range(30):
+        desktop.add_plant("pothos_golden")
+    last = desktop.garden.plants[-1]
+    desktop.open_book("plants", plant_id=last.id)
+    assert desktop.book.first_row == 26
+
+
+def test_renaming_in_the_book(desktop):
+    plant = desktop.garden.plants[0]
+    book = desktop.book
+    desktop.open_book("plants", plant_id=plant.id)
+    book._rename(plant)
+    for _ in range(len(plant.name)):
+        press_key(book, Qt.Key.Key_Backspace)
+    for letter in "Ödön":
+        press_key(book, Qt.Key.Key_unknown, letter)
+    press_key(book, Qt.Key.Key_Return)
+    assert plant.name == "Ödön"
+    book._rename(plant)
+    press_key(book, Qt.Key.Key_Backspace)
+    press_key(book, Qt.Key.Key_Escape)
+    assert plant.name == "Ödön"
+
+
+def test_giving_a_plant_away_asks_first(desktop):
+    plant = desktop.garden.plants[0]
+    book = desktop.book
+    desktop.open_book("plants", plant_id=plant.id)
+    book._ask_remove()
+    book.refresh()
+    assert plant in desktop.garden.plants
+    book.hits[-2][1]()  # "Yes" comes before "Keep it"
+    assert plant not in desktop.garden.plants
+
+
+def test_tray_menu_reflects_settings(desktop):
+    desktop.set_behavior(locked=True)
     desktop.tray_menu.aboutToShow.emit()
-    assert GardenBook(desktop.garden)
+    assert [a.isChecked() for a in desktop.tray_menu.actions() if a.isCheckable()] == [True, True]

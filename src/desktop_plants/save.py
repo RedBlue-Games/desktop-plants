@@ -20,6 +20,8 @@ class Settings:
     locked: bool = False  # clicks pass through the whole garden
     on_top: bool = False
     sound: bool = True
+    background: str = ""  # a name in backdrop.SCENES
+    own_wallpaper: str = ""  # to go back to
 
 
 @dataclass

@@ -21,11 +21,16 @@ python dev.py setup
 python dev.py run
 ```
 
-- **Drag** plants and furniture to move them. A plant dropped near a surface snaps onto it and moves along with that furniture.
-- **Right-click** a plant to water it, prune it, change its pot, rename or remove it.
-- **Take a cutting:** choose "Prune and take cutting", then click one of the round markers. Click anywhere else on the plant to cancel. The piece goes into a glass of water. Once its roots have grown, right-click it and choose "Move to a pot". Snake Plants and Mexican Snowballs make pups instead, which already have roots and go straight into a pot.
-- **Right-click furniture** to change its color or remove it.
-- **Open the Garden menu** from any plant or piece of furniture, or right-click the tray icon, for the garden book, new plants and furniture, size, lock, start with Windows and quit.
+- **Drag** plants, furniture and the tool rack to move them. A plant dropped near a surface snaps onto it.
+- **Take a tool** from the rack, then click a plant. Right-click, or click the rack, to hang it back.
+  - The **watering can** waters.
+  - The **shears** cut stems and runners at the marks. The piece goes into a glass of water to root.
+  - The **trowel** moves rooted cuttings into pots, and lifts out the pups of Snake Plants and Mexican Snowballs.
+- **Click** a plant to see how it is doing.
+- **Right-click** a plant or furniture to open its page in the **garden book**, which also hangs on the rack. The book holds your plants, the species, furniture, backgrounds and settings.
+- **Quit** on the book's settings page or from the tray icon.
+
+Backgrounds replace your Windows wallpaper until you choose "My own wallpaper" on the book's Room page. That brings back a picture or plain color. A slideshow has to be turned on again in Windows settings.
 
 ## Develop
 
@@ -42,8 +47,11 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/garden.py`: the simulation of water, health, growth and rooting, with no window code
 - `src/desktop_plants/plant_art.py`: draws plants leaf by leaf. Preview with `tools/preview_art.py`
 - `src/desktop_plants/furniture.py`: furniture drawings and the surfaces plants stand on
-- `src/desktop_plants/desktop.py`: windows, dragging, menus and tray
-- `src/desktop_plants/theme.py`: the look of menus and dialogs
+- `src/desktop_plants/desktop.py`: windows, dragging, using tools and the tray
+- `src/desktop_plants/tools.py`: tools, their rack and the watering animation
+- `src/desktop_plants/pixelui.py`: the small pixel-art interface kit
+- `src/desktop_plants/backdrop.py`: backgrounds
+- `src/desktop_plants/theme.py`: the tray menu
 - `src/desktop_plants/book.py`: the garden book
 - `src/desktop_plants/sounds.py`: short synthesized sounds
 - `src/desktop_plants/save.py`: the save file

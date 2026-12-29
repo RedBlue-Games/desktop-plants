@@ -1,6 +1,5 @@
 """Everything on screen: one small transparent window per object, plus the tray icon."""
 
-import html
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -8,29 +7,31 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import (
-    QAction,
-    QActionGroup,
     QColor,
+    QCursor,
     QGuiApplication,
     QIcon,
+    QImage,
     QPainter,
-    QPen,
     QPixmap,
 )
-from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import QSystemTrayIcon, QWidget
 
-from desktop_plants import autostart, botany, furniture, plant_art, save, sounds, theme
+from desktop_plants import backdrop, furniture, plant_art, save, sounds, theme, tools
 from desktop_plants.book import GardenBook
-from desktop_plants.furniture import KINDS, WOODS, Furniture
+from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
+from desktop_plants.pixelui import Bubble
 from desktop_plants.plant_art import Look
 from desktop_plants.species import all_species
 
-SIZES = {"Small": 2, "Medium": 3, "Large": 4}
+RACK = "rack"  # its key among the furniture windows
+POT_UP = ("", 0)  # the marker on a cutting that can be potted
 POT_SPACING = 42  # art pixels between plants placed automatically
 POT_HALF = 20
 SNAP = 10  # art pixels
-MARKER = 7  # screen pixels, radius of a cut marker
+MARKER = 3  # art pixels, radius of a mark to click with a tool
+FOLLOW_MS = 16
 TICK_MS = 1000
 
 
@@ -41,6 +42,7 @@ def enlarge(art: QPixmap, size: int) -> QPixmap:
 @dataclass(frozen=True)
 class PlantPicture:
     look: Look
+    drawing: QImage
     sprite: QPixmap
     cuts: dict[tuple[str, int], QPoint] = field(compare=False)
 
@@ -52,20 +54,24 @@ def picture(plant: Plant, size: int, current: PlantPicture | None = None) -> Pla
         return current
     drawing = plant_art.draw(look)
     cuts = {key: QPoint(*spot) * size for key, spot in drawing.cuts.items()}
-    return PlantPicture(look, enlarge(QPixmap.fromImage(drawing.image), size), cuts)
+    sprite = enlarge(QPixmap.fromImage(drawing.image), size)
+    return PlantPicture(look, drawing.image, sprite, cuts)
 
 
 class DesktopItem(QWidget):
     """A draggable sprite. Fully transparent pixels let clicks through to the desktop."""
 
-    def __init__(self, sprite: QPixmap, foot: QPoint, menu: Callable[[], QMenu]):
+    def __init__(self, sprite: QPixmap, foot: QPoint, art_size: int):
         super().__init__()
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.foot, self.menu = foot, menu
+        self.foot, self.art_size = foot, art_size
         self.on_move: Callable[[QPoint], None] = lambda delta: None
         self.on_drop: Callable[[], None] = lambda: None
-        self.on_cut: Callable[[tuple[str, int]], None] = lambda point: None
+        self.on_press: Callable[[QPoint], bool] = lambda spot: False  # True = no dragging
+        self.on_click: Callable[[], None] = lambda: None
+        self.on_right_click: Callable[[], None] = lambda: None
+        self.moved = False
         self.grab_point: QPoint | None = None
         self.markers: dict[tuple[str, int], QPoint] = {}
         self.set_sprite(sprite)
@@ -98,51 +104,58 @@ class DesktopItem(QWidget):
         self.update()
 
     def set_markers(self, markers: dict[tuple[str, int], QPoint]) -> None:
-        self.markers = markers
-        self.setCursor(Qt.CursorShape.CrossCursor if markers else Qt.CursorShape.ArrowCursor)
-        self.update()
+        if markers != self.markers:
+            self.markers = markers
+            self.update()
 
     def marker_at(self, spot: QPoint) -> tuple[str, int] | None:
         def distance(key):
             return (self.markers[key] - spot).manhattanLength()
 
         nearest = min(self.markers, key=distance, default=None)
-        return nearest if nearest and distance(nearest) <= 2 * MARKER else None
+        return nearest if nearest and distance(nearest) <= 3 * MARKER * self.art_size else None
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.drawPixmap(0, 0, self.sprite)
-        painter.setPen(QPen(QColor("#5e2a26"), 2))
-        painter.setBrush(QColor("#fdf6e3"))
         for spot in self.markers.values():
-            painter.drawEllipse(spot, MARKER, MARKER)
+            for half_width, half_height, color in (
+                (MARKER, MARKER - 1, "#4a2c20"),
+                (MARKER - 1, MARKER, "#4a2c20"),
+                (MARKER - 1, MARKER - 1, "#fff6e0"),
+                (MARKER - 2, MARKER - 2, "#b9573c"),
+            ):
+                corner = QPoint(half_width, half_height) * self.art_size
+                size = QPoint(2 * half_width + 1, 2 * half_height + 1) * self.art_size
+                painter.fillRect(
+                    QRect(spot - corner, spot - corner + size - QPoint(1, 1)), QColor(color)
+                )
 
     def mousePressEvent(self, event) -> None:
-        if event.button() != Qt.MouseButton.LeftButton:
-            return
-        if self.markers:
-            chosen = self.marker_at(event.position().toPoint())
-            self.set_markers({})
-            if chosen:
-                self.on_cut(chosen)
-            return
-        self.grab_point = event.globalPosition().toPoint() - self.pos()
+        if event.button() == Qt.MouseButton.RightButton:
+            self.on_right_click()
+        elif event.button() == Qt.MouseButton.LeftButton:
+            if not self.on_press(event.position().toPoint()):
+                self.grab_point, self.moved = event.globalPosition().toPoint() - self.pos(), False
 
     def mouseMoveEvent(self, event) -> None:
-        if self.grab_point is not None:
-            target = event.globalPosition().toPoint() - self.grab_point
-            delta = target - self.pos()
-            self.move(target)
-            self.on_move(delta)
+        if self.grab_point is None:
+            return
+        target = event.globalPosition().toPoint() - self.grab_point
+        delta = target - self.pos()
+        if not self.moved and delta.manhattanLength() < 5:
+            return  # a click with a slightly shaky hand
+        self.moved = True
+        self.move(target)
+        self.on_move(delta)
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self.grab_point is not None:
             self.grab_point = None
-            self.on_drop()
-
-    def contextMenuEvent(self, event) -> None:
-        self.open_menu = self.menu()  # keep a reference while it is open
-        self.open_menu.popup(event.globalPos())
+            if self.moved:
+                self.on_drop()
+            else:
+                self.on_click()
 
 
 class Desktop(QObject):
@@ -157,17 +170,23 @@ class Desktop(QObject):
             self._plant_starters()
         self.garden.advance(time.time(), speed)
         self.visible = True
-        self.book: GardenBook | None = None
+        self.held: tools.HeldTool | None = None
+        self.bubble: Bubble | None = None
+        self.effects: dict[str, tools.Effect] = {}  # by plant id
+        self.follow_timer = QTimer(self, interval=FOLLOW_MS)
+        self.follow_timer.timeout.connect(self._follow_pointer)
         self.items: dict[str, DesktopItem] = {}
         self.furniture_items: dict[str, DesktopItem] = {}
         self.sky = furniture.sky_at(time.localtime().tm_hour)
         self.pictures: dict[str, PlantPicture] = {}
         self._build_items()
+        self.book = GardenBook(self)
 
         self.tray = QSystemTrayIcon(self._icon())
         self.tray.setToolTip("Desktop Plants")
-        self.tray_menu = self._build_garden_menu()
+        self.tray_menu = self._build_tray_menu()
         self.tray.setContextMenu(self.tray_menu)
+        self.tray.activated.connect(self._tray_clicked)
         self.tray.show()
 
         self.timer = QTimer(self, interval=TICK_MS)
@@ -195,16 +214,15 @@ class Desktop(QObject):
             latest = picture(plant, self.settings.size, current)
             if latest is not current:
                 self.pictures[plant.id] = latest
-                item = self.items[plant.id]
-                item.set_sprite(latest.sprite)
-                if item.markers:
-                    item.set_markers(self._markers(plant))
+                self.items[plant.id].set_sprite(latest.sprite)
 
         sky = furniture.sky_at(time.localtime().tm_hour)
         if sky != self.sky:
             self.sky = sky
             for piece in self.data.furniture:
                 self.furniture_items[piece.id].set_sprite(self._furniture_sprite(piece))
+        if self.book.isVisible():
+            self.book.refresh()
 
     def save(self) -> None:
         self.data.positions = {
@@ -213,7 +231,7 @@ class Desktop(QObject):
         }
         save.store(self.save_path, self.data)
 
-    def _sound(self, name: str) -> None:
+    def sound(self, name: str) -> None:
         if self.settings.sound:
             sounds.play(name)
 
@@ -224,18 +242,22 @@ class Desktop(QObject):
         self._stack()
         self.save()
 
-    def water(self, plant: Plant) -> None:
+    def pour(self, plant: Plant) -> None:
+        soil = QPoint(plant_art.CENTER, plant_art.SOIL_Y)
+        if self._animate("pour", plant, soil, lambda: self._soak(plant)):
+            self.sound("water")
+
+    def _soak(self, plant: Plant) -> None:
         plant.water()
-        self._sound("water")
         self.tick()
         self.save()
 
-    def start_pruning(self, plant: Plant) -> None:
-        self.items[plant.id].set_markers(self._markers(plant))
-
     def cut(self, plant: Plant, point: tuple[str, int]) -> None:
         cutting = self.garden.take_cutting(plant, *point, time.time())
-        self._sound("snip")
+        self.sound("snip")
+        spot = self.pictures[plant.id].cuts.get(point)
+        if spot:
+            self._animate("snip", plant, spot / self.settings.size)
         self._show_plant(cutting, near=self.items[plant.id])
         self.tick()
         self._stack()
@@ -243,7 +265,8 @@ class Desktop(QObject):
 
     def move_to_pot(self, plant: Plant) -> None:
         plant.move_to_pot(time.time())
-        self._sound("pot")
+        self.sound("pot")
+        self._animate("crumbs", plant, QPoint(plant_art.CENTER, plant_art.SOIL_Y))
         self.tick()
         self.save()
 
@@ -252,16 +275,7 @@ class Desktop(QObject):
         self.tick()
         self.save()
 
-    def rename(self, plant: Plant) -> None:
-        name = theme.ask_text("Rename plant", plant.name)
-        if name:
-            plant.name = name
-            self.save()
-
     def remove(self, plant: Plant) -> None:
-        question = f"Remove {plant.name} for good? This cannot be undone."
-        if not theme.confirm("Remove plant", question, "Remove"):
-            return
         self.garden.plants.remove(plant)
         self.data.resting.pop(plant.id, None)
         del self.pictures[plant.id]
@@ -289,11 +303,13 @@ class Desktop(QObject):
 
     def set_visible(self, visible: bool) -> None:
         self.visible = visible
+        self.put_back()
         for item in self._all_items():
             item.setVisible(visible)
         self._stack()
 
     def set_behavior(self, *, locked: bool | None = None, on_top: bool | None = None) -> None:
+        self.put_back()
         if locked is not None:
             self.settings.locked = locked
         if on_top is not None:
@@ -309,6 +325,7 @@ class Desktop(QObject):
 
     def set_size(self, size: int) -> None:
         """Resize the garden, keeping plants at the same spots on their furniture."""
+        self.put_back()
         self.save()
         old, positions = self.settings.size, self.data.positions
         for plant_id, furniture_id in self.data.resting.items():
@@ -323,10 +340,173 @@ class Desktop(QObject):
         self._build_items()
         self.save()
 
-    def open_book(self) -> None:
-        self.book = GardenBook(self.garden)
-        self.book.show()
-        self.book.activateWindow()
+    def set_background(self, name: str) -> None:
+        """Show a preset as wallpaper, or the player's own one again if `name` is empty."""
+        settings = self.settings
+        if not name:
+            if settings.background and backdrop.set_wallpaper(settings.own_wallpaper):
+                settings.background = ""
+        else:
+            screen = QGuiApplication.primaryScreen()
+            ratio = screen.devicePixelRatio()
+            if not settings.background:
+                settings.own_wallpaper = backdrop.current_wallpaper()
+                self.save()  # remember it before changing anything
+            width = round(screen.size().width() * ratio)
+            height = round(screen.size().height() * ratio)
+            pixel = max(1, round(settings.size * ratio))
+            if backdrop.show(name, self.save_path.parent, width, height, pixel):
+                settings.background = name
+        self.save()
+
+    def fetch_rack(self) -> None:
+        rack = self.furniture_items[RACK]
+        rack.move(self.book.geometry().center().x() - rack.width() // 2, self.book.y() - 120)
+        self._stack()
+        self.save()
+
+    # Tools
+
+    def pick_up(self, tool: str) -> None:
+        self.put_back()
+        self.held = tools.HeldTool(tool, self.settings.size)
+        self._draw_rack()
+        self._follow_pointer()
+        self.held.show()
+        self.follow_timer.start()
+        self.sound("place")
+
+    def put_back(self) -> None:
+        if not self.held:
+            return
+        self.follow_timer.stop()
+        self.held.close()
+        self.held.deleteLater()
+        self.held = None
+        for item in self.items.values():
+            item.set_markers({})
+        self._draw_rack()
+
+    def _draw_rack(self) -> None:
+        held = self.held.name if self.held else None
+        image = tools.draw_rack(held)
+        self.furniture_items[RACK].set_sprite(enlarge(QPixmap.fromImage(image), self.settings.size))
+
+    def _rack_pressed(self, spot: QPoint) -> bool:
+        tool = tools.tool_at(spot.x() // self.settings.size, spot.y() // self.settings.size)
+        if tool == tools.BOOK:
+            self.put_back()
+            self.open_book()
+        elif self.held:
+            swap = tool and tool != self.held.name
+            self.put_back()
+            if swap:
+                self.pick_up(tool)
+        elif tool:
+            self.pick_up(tool)
+        else:
+            return False
+        return True
+
+    def _follow_pointer(self) -> None:
+        """Move the held tool along and mark where it can be used on the nearest plant."""
+        pointer = QCursor.pos()
+        self.held.follow(pointer)
+        nearest = self._plant_near(pointer)
+        for plant in self.garden.plants:
+            self.items[plant.id].set_markers(self._markers(plant) if plant is nearest else {})
+
+    def _plant_near(self, pointer: QPoint) -> Plant | None:
+        size = self.settings.size
+        middle = QPoint(0, 30 * size)
+        close = [
+            ((self.items[p.id].foot_position() - middle - pointer).manhattanLength(), i)
+            for i, p in enumerate(self.garden.plants)
+            if self.items[p.id].geometry().contains(pointer)
+        ]
+        return self.garden.plants[min(close)[1]] if close else None
+
+    def _markers(self, plant: Plant) -> dict[tuple[str, int], QPoint]:
+        """Shears cut stems and runners. The trowel lifts pups and pots rooted cuttings."""
+        tool, size = self.held.name if self.held else None, self.settings.size
+        if tool == tools.TROWEL and plant.in_glass and plant.rooted >= 1:
+            return {POT_UP: QPoint(plant_art.CENTER, plant_art.RIM_Y + 10) * size}
+        pups = {s.seed for s in plant.shoots if s.kind == "pup"}
+        cuts = self.pictures[plant.id].cuts
+        return {
+            point: cuts[point]
+            for point in plant.cut_points()
+            if point in cuts and tool == (tools.TROWEL if point[0] in pups else tools.SHEARS)
+        }
+
+    def use_tool(self, plant: Plant, pointer: QPoint) -> None:
+        if self.held.name == tools.CAN:
+            self.pour(plant)
+            return
+        # Windows overlap, so the marked plant may not be the one that got the click
+        for other in self.garden.plants:
+            item = self.items[other.id]
+            point = item.marker_at(pointer - item.pos())
+            if point == POT_UP:
+                self.move_to_pot(other)
+                return
+            if point:
+                self.cut(other, point)
+                return
+        if plant.in_glass and self.held.name == tools.TROWEL:
+            self.say(plant, [plant.name, plant.status])
+        elif not self._markers(plant):
+            words = "Nothing to lift out" if self.held.name == tools.TROWEL else "Nothing to cut"
+            self.say(plant, [plant.name, words])
+
+    def _animate(
+        self, kind: str, plant: Plant, spot: QPoint, act: Callable[[], None] = lambda: None
+    ) -> bool:
+        """Play an effect on a plant. False if one is still playing there."""
+        if plant.id in self.effects:
+            return False
+
+        def act_if_there() -> None:
+            if plant.id in self.items:
+                act()
+
+        if kind == "pour" and self.held:
+            self.held.hide()
+
+        def done() -> None:
+            self.effects.pop(plant.id, None)
+            if self.held:
+                self.held.show()
+
+        effect = tools.Effect(
+            kind, self.settings.size, self.items[plant.id].pos(), spot, act_if_there, done
+        )
+        self.effects[plant.id] = effect
+        effect.show()
+        return True
+
+    def say(self, plant: Plant, lines: list[str]) -> None:
+        if self.bubble:
+            self.bubble.close()
+        size = self.settings.size
+        above = self.items[plant.id].foot_position() - QPoint(0, 78 * size)
+        self.bubble = Bubble(lines, above)
+        self.bubble.show()
+
+    # The book
+
+    def open_book(self, tab: str = "plants", **chosen) -> None:
+        self.book.open_at(tab, **chosen)
+
+    def _right_clicked(self, tab: str, **chosen) -> None:
+        if self.held:
+            self.put_back()
+        else:
+            self.open_book(tab, **chosen)
+
+    def _tray_clicked(self, reason) -> None:
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.open_book()
 
     # Placement
 
@@ -348,6 +528,8 @@ class Desktop(QObject):
             self.data.resting[plant.id] = piece.id
             self.data.positions[piece.id] = list(corner.toTuple())
             self.data.positions[plant.id] = list(foot.toTuple())
+        rack = QPoint(area.right() - 126 * size, area.bottom() - 215 * size)
+        self.data.positions[RACK] = list(rack.toTuple())
 
     def _all_items(self) -> list[DesktopItem]:
         return [*self.furniture_items.values(), *self.items.values()]
@@ -357,18 +539,28 @@ class Desktop(QObject):
             self._show_furniture(piece)
         for plant in self.garden.plants:
             self._show_plant(plant)
+        self._show_rack()
         self._stack()
+
+    def _show_rack(self) -> None:
+        size = self.settings.size
+        sprite = enlarge(QPixmap.fromImage(tools.draw_rack(None)), size)
+        rack = DesktopItem(sprite, QPoint(0, 0), size)
+        rack.on_press = self._rack_pressed
+        rack.on_drop = self._furniture_dropped
+        rack.on_right_click = lambda: self._right_clicked("settings")
+        rack.set_behavior(self.settings.locked, self.settings.on_top)
+        self.furniture_items[RACK] = rack
+        self._place(rack, RACK, self._free_corner(rack))
+        rack.setVisible(self.visible)
 
     def _furniture_sprite(self, piece: Furniture) -> QPixmap:
         image = furniture.draw(piece.kind, piece.wood, self.sky)
         return enlarge(QPixmap.fromImage(image), self.settings.size)
 
     def _show_furniture(self, piece: Furniture) -> None:
-        item = DesktopItem(
-            self._furniture_sprite(piece),
-            QPoint(0, 0),
-            lambda: self._build_furniture_menu(piece),
-        )
+        item = DesktopItem(self._furniture_sprite(piece), QPoint(0, 0), self.settings.size)
+        item.on_right_click = lambda: self._right_clicked("furniture", piece_id=piece.id)
         item.on_move = lambda delta: self._furniture_moved(piece.id, delta)
         item.on_drop = self._furniture_dropped
         item.set_behavior(self.settings.locked, self.settings.on_top)
@@ -397,7 +589,7 @@ class Desktop(QObject):
     def _stack(self) -> None:
         """Plants stand in front of furniture, and furniture in front of windows."""
         kinds = {piece.id: piece.kind for piece in self.data.furniture}
-        back_to_front = sorted(self.furniture_items, key=lambda i: kinds[i] != "window")
+        back_to_front = sorted(self.furniture_items, key=lambda i: kinds.get(i) != "window")
         if self.settings.on_top:
             for key in back_to_front:
                 self.furniture_items[key].raise_()
@@ -407,17 +599,15 @@ class Desktop(QObject):
             for key in reversed(back_to_front):
                 self.furniture_items[key].lower()
 
-    def _markers(self, plant: Plant) -> dict[tuple[str, int], QPoint]:
-        cuts = self.pictures[plant.id].cuts
-        return {point: cuts[point] for point in plant.cut_points() if point in cuts}
-
     def _show_plant(self, plant: Plant, near: DesktopItem | None = None) -> None:
         size = self.settings.size
         shown = self.pictures[plant.id] = picture(plant, size)
         foot = QPoint(*plant_art.FOOT) * size
-        item = DesktopItem(shown.sprite, foot, lambda: self._build_plant_menu(plant))
+        item = DesktopItem(shown.sprite, foot, size)
+        item.on_press = lambda spot: self._plant_pressed(plant, spot)
+        item.on_click = lambda: self.say(plant, [plant.name, plant.status])
+        item.on_right_click = lambda: self._right_clicked("plants", plant_id=plant.id)
         item.on_drop = lambda: self._plant_dropped(plant.id)
-        item.on_cut = lambda point: self.cut(plant, point)
         item.set_behavior(self.settings.locked, self.settings.on_top)
         self.items[plant.id] = item
         if plant.id in self.data.positions:
@@ -480,6 +670,12 @@ class Desktop(QObject):
         self._stack()
         self.save()
 
+    def _plant_pressed(self, plant: Plant, spot: QPoint) -> bool:
+        if not self.held:
+            return False
+        self.use_tool(plant, self.items[plant.id].pos() + spot)
+        return True
+
     def _plant_dropped(self, plant_id: str) -> None:
         item = self.items[plant_id]
         foot = item.foot_position()
@@ -492,7 +688,7 @@ class Desktop(QObject):
         if below:
             _, self.data.resting[plant_id], y = min(below)
             item.stand_at(QPoint(foot.x(), y))
-            self._sound("place")
+            self.sound("place")
         else:
             self.data.resting.pop(plant_id, None)
         self.save()
@@ -505,105 +701,24 @@ class Desktop(QObject):
         sample = Plant(species.id, species.name, 0, id="icon")
         return QIcon(QPixmap.fromImage(plant_art.draw(Look(species.habit, sample.shoots, 9)).image))
 
-    def _build_plant_menu(self, plant: Plant) -> QMenu:
+    def _build_tray_menu(self) -> theme.Menu:
+        """The only way to reach a garden that is hidden or locked."""
         menu = theme.Menu()
-        species = plant.species
-        kind = f"{species.name}<br>" if plant.name != species.name else ""
-        menu.add_header(
-            f"<b>{html.escape(plant.name)}</b><br>{kind}<i>{species.scientific_name}</i>"
-            f"<br>{plant.status}, {plant.leaves} leaves",
-            [("Water", plant.moisture, theme.WATER), ("Health", plant.health, theme.LEAF)],
-        )
-        menu.addSeparator()
-        refill = "Refill water" if plant.in_glass else "Water"
-        menu.addAction(refill, lambda: self.water(plant))
-        if plant.in_glass:
-            pot_up = menu.addAction("Move to a pot", lambda: self.move_to_pot(plant))
-            pot_up.setEnabled(plant.rooted >= 1)
-        else:
-            text = {"stolon": "Cut off a plantlet…", "pup": "Separate a pup…"}.get(
-                botany.HABITS[species.habit].offset, "Prune and take cutting…"
-            )
-            prune = menu.addAction(text, lambda: self.start_pruning(plant))
-            prune.setEnabled(bool(self._markers(plant)))
-            pots = menu.submenu("Pot")
-            for pot in plant_art.POTS:
-                action = pots.addAction(pot.capitalize(), lambda pot=pot: self.set_pot(plant, pot))
-                action.setCheckable(True)
-                action.setChecked(plant.pot == pot)
-        menu.addSeparator()
-        menu.addAction("Rename…", lambda: self.rename(plant))
-        menu.addAction("Remove…", lambda: self.remove(plant))
-        menu.addSeparator()
-        self._fill_garden_menu(menu.submenu("Garden"))
-        return menu
-
-    def _build_furniture_menu(self, piece: Furniture) -> QMenu:
-        menu = theme.Menu()
-        menu.add_header(f"<b>{KINDS[piece.kind].name}</b>")
-        menu.addSeparator()
-        woods = menu.submenu("Color")
-        for wood in WOODS:
-            action = woods.addAction(
-                wood.capitalize(), lambda wood=wood: self.set_wood(piece, wood)
-            )
+        menu.addAction("Open the garden book", self.open_book)
+        shown = menu.addAction("Show garden")
+        locked = menu.addAction("Lock, clicks pass through")
+        for action, act in (
+            (shown, self.set_visible),
+            (locked, lambda on: self.set_behavior(locked=on)),
+        ):
             action.setCheckable(True)
-            action.setChecked(piece.wood == wood)
-        menu.addAction("Remove", lambda: self.remove_furniture(piece))
+            action.triggered.connect(act)
         menu.addSeparator()
-        self._fill_garden_menu(menu.submenu("Garden"))
-        return menu
-
-    def _build_garden_menu(self) -> QMenu:
-        menu = theme.Menu()
-        self._fill_garden_menu(menu)
-        return menu
-
-    def _fill_garden_menu(self, menu: theme.Menu) -> None:
-        menu.addAction("Garden book", self.open_book)
-        add = menu.submenu("Add plant")
-        for species in all_species().values():
-            title = f"{species.name} ({species.scientific_name})"
-            add.addAction(title, lambda sid=species.id: self.add_plant(sid))
-        add = menu.submenu("Add furniture")
-        for kind, shape in KINDS.items():
-            add.addAction(shape.name, lambda kind=kind: self.add_furniture(kind))
-        menu.addSeparator()
-        shown = self._toggle(menu, "Show garden", self.set_visible)
-        locked = self._toggle(
-            menu, "Lock (clicks pass through)", lambda on: self.set_behavior(locked=on)
-        )
-        on_top = self._toggle(
-            menu, "Keep above other windows", lambda on: self.set_behavior(on_top=on)
-        )
-        sizes, group = menu.submenu("Size"), QActionGroup(menu)
-        for name, size in SIZES.items():
-            action = sizes.addAction(name, lambda size=size: self.set_size(size))
-            action.setCheckable(True)
-            action.setData(size)
-            group.addAction(action)
-        sound = self._toggle(menu, "Sounds", self.set_sound)
-        startup = None
-        if autostart.SUPPORTED:
-            startup = self._toggle(menu, "Start with Windows", autostart.set_enabled)
-        menu.addSeparator()
-        menu.addAction("Quit", QGuiApplication.quit)
+        menu.addAction("Leave the garden", QGuiApplication.quit)
 
         def refresh() -> None:
             shown.setChecked(self.visible)
             locked.setChecked(self.settings.locked)
-            on_top.setChecked(self.settings.on_top)
-            sound.setChecked(self.settings.sound)
-            for action in group.actions():
-                action.setChecked(action.data() == self.settings.size)
-            if startup:
-                startup.setChecked(autostart.is_enabled())
 
         menu.aboutToShow.connect(refresh)
-
-    @staticmethod
-    def _toggle(menu: QMenu, text: str, act: Callable[[bool], None]) -> QAction:
-        action = menu.addAction(text)
-        action.setCheckable(True)
-        action.triggered.connect(act)  # only the player's clicks, not setChecked
-        return action
+        return menu

@@ -15,37 +15,55 @@ except ImportError:
     winsound = None
 
 RATE = 22_050
-LOUDNESS = 0.22
+LOUDNESS = 0.16
 log = logging.getLogger(__name__)
 
 
+def _hush(length: float, depth: float, seed: int) -> list[float]:
+    """Noise with everything sharp filtered out. A smaller `depth` is darker."""
+    rng, a, b, c, samples = random.Random(seed), 0.0, 0.0, 0.0, []
+    for _ in range(int(RATE * length)):
+        a += depth * (rng.uniform(-1, 1) - a)
+        b += depth * (a - b)
+        c += depth * (b - c)
+        samples.append(c)
+    loudest = max(abs(s) for s in samples)
+    return [s / loudest for s in samples]
+
+
 def _water() -> list[float]:
-    """A thin trickle with a few round drops."""
-    rng, smooth, samples = random.Random(4), 0.0, []
-    length = 1.1
-    for i in range(int(RATE * length)):
+    """Water soaking into soil: a low murmur with soft, round drops."""
+    length = 1.35
+    samples = []
+    for i, sample in enumerate(_hush(length, 0.09, 4)):
         t = i / RATE
-        smooth += 0.25 * (rng.uniform(-1, 1) - smooth)
-        samples.append(smooth * 0.5 * math.sin(math.pi * t / length) ** 0.7)
-    for _ in range(11):
-        start, pitch = rng.uniform(0.05, 0.9), rng.uniform(500, 1100)
-        for i in range(int(RATE * 0.06)):
+        swell = math.sin(math.pi * t / length) ** 1.5
+        samples.append(0.5 * sample * swell * (0.8 + 0.2 * math.sin(t * 23)))
+    rng = random.Random(9)
+    for _ in range(9):
+        start, pitch = rng.uniform(0.15, 1.05), rng.uniform(260, 480)
+        for i in range(int(RATE * 0.12)):
             t = i / RATE
-            tone = math.sin(2 * math.pi * (pitch + 5000 * t) * t) * math.exp(-t * 55)
-            samples[int(start * RATE) + i] += 0.4 * tone
+            shape = math.sin(math.pi * min(1, t / 0.012) / 2) * math.exp(-t * 38)
+            samples[int(start * RATE) + i] += (
+                0.22 * math.sin(2 * math.pi * (pitch + 700 * t) * t) * shape
+            )
     return samples
 
 
+def _page() -> list[float]:
+    samples = _hush(0.32, 0.28, 5)
+    return [s * math.sin(math.pi * i / len(samples)) ** 2 for i, s in enumerate(samples)]
+
+
 def _snip() -> list[float]:
-    rng, samples = random.Random(2), [0.0] * int(RATE * 0.16)
-    for start, strength in ((0.0, 0.5), (0.07, 1.0)):
-        last = 0.0
-        for i in range(int(RATE * 0.05)):
-            noise = rng.uniform(-1, 1)
-            samples[int(start * RATE) + i] += (
-                strength * (noise - last) * 0.5 * math.exp(-i / RATE * 130)
-            )
-            last = noise
+    """Two quick, dull clicks of the blades."""
+    samples = [0.0] * int(RATE * 0.2)
+    for start, strength, seed in ((0.0, 0.5, 2), (0.08, 1.0, 3)):
+        for i, sample in enumerate(_hush(0.06, 0.45, seed)):
+            t = i / RATE
+            ring = 0.3 * math.sin(2 * math.pi * 1250 * t)
+            samples[int(start * RATE) + i] += strength * (sample + ring) * math.exp(-t * 95)
     return samples
 
 
@@ -65,6 +83,7 @@ def _knock(pitch: float, fade: float) -> list[float]:
 SOUNDS = {
     "water": _water,
     "snip": _snip,
+    "page": _page,
     "place": lambda: _knock(210, 32),
     "pot": lambda: _knock(330, 20),
 }
