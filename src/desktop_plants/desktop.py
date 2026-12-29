@@ -34,6 +34,7 @@ from desktop_plants.garden import Garden, Plant
 from desktop_plants.pixelui import Bubble
 from desktop_plants.plant_art import LARGE, Look, frame
 from desktop_plants.potting import PottingBench
+from desktop_plants.save import Cat, Settings
 from desktop_plants.species import all_species
 
 POT_UP = ("", 0)  # the marker on a cutting that can be potted
@@ -220,7 +221,7 @@ class Desktop(QObject):
         return self.data.garden
 
     @property
-    def settings(self) -> save.Settings:
+    def settings(self) -> Settings:
         return self.data.settings
 
     @property
@@ -473,7 +474,7 @@ class Desktop(QObject):
 
     # The cat
 
-    def adopt(self, cat: save.Cat) -> None:
+    def adopt(self, cat: Cat) -> None:
         self.data.cat = cat
         self._show_cat()
         self._stack()
