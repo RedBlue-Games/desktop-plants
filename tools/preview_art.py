@@ -33,7 +33,7 @@ def main() -> None:
         plant.shoots = ()
         plant.__post_init__()
         rows, now = [[], [], []], 0
-        for day in (0, 5, 12, 25, 45):
+        for day in (0, 5, 12, 25, 45) if species.growth_rate > 0.6 else (0, 15, 35, 70, 120):
             grow(garden, day - now)
             now = day
             rows[0].append(look(plant))
@@ -51,7 +51,8 @@ def main() -> None:
         for share in (0, 0.5, 1):
             cutting.root_days = share * species.root_days
             rows[2].append(look(cutting))
-        cutting.move_to_pot(0)
+        if cutting.in_glass:
+            cutting.move_to_pot(0)
         cutting.pot = "sage"
         for days in (0, 14):
             grow(garden, days)

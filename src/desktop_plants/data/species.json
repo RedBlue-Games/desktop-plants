@@ -5,9 +5,9 @@
     "scientific_name": "Epipremnum aureum",
     "habit": "pothos",
     "growth_rate": 1.0,
-    "water_use_per_day": 0.10,
-    "dry_below": 0.20,
-    "soggy_above": 0.90,
+    "water_use_per_day": 0.1,
+    "dry_below": 0.2,
+    "soggy_above": 0.9,
     "root_days": 8,
     "about": "A climbing aroid from Mo'orea in French Polynesia. Without support its vines arch over and hang. Cut a vine just below a leaf node and the piece will root in water, while the old vine branches."
   },
@@ -30,9 +30,45 @@
     "habit": "spider",
     "growth_rate": 1.2,
     "water_use_per_day": 0.11,
-    "dry_below": 0.20,
-    "soggy_above": 0.90,
+    "dry_below": 0.2,
+    "soggy_above": 0.9,
     "root_days": 5,
     "about": "A rosette of narrow, arching leaves. Mature plants send out long stolons that carry plantlets. Snip off a plantlet and root it to get a new plant."
+  },
+  {
+    "id": "snake_plant",
+    "name": "Snake Plant",
+    "scientific_name": "Dracaena trifasciata",
+    "habit": "snake",
+    "growth_rate": 0.35,
+    "water_use_per_day": 0.035,
+    "dry_below": 0.05,
+    "soggy_above": 0.75,
+    "root_days": 20,
+    "about": "Stiff, upright leaves rise straight from a creeping underground stem. That stem sends up pups beside the parent, which can be separated with their own roots. It grows slowly and prefers to dry out between waterings."
+  },
+  {
+    "id": "sweet_basil",
+    "name": "Sweet Basil",
+    "scientific_name": "Ocimum basilicum",
+    "habit": "basil",
+    "growth_rate": 1.6,
+    "water_use_per_day": 0.16,
+    "dry_below": 0.25,
+    "soggy_above": 0.95,
+    "root_days": 5,
+    "about": "A quick, thirsty herb. Leaves grow in pairs, each pair turned a quarter from the last. Cut the stem above a pair and two new branches grow, so pruning makes it bushier."
+  },
+  {
+    "id": "mexican_snowball",
+    "name": "Mexican Snowball",
+    "scientific_name": "Echeveria elegans",
+    "habit": "echeveria",
+    "growth_rate": 0.5,
+    "water_use_per_day": 0.03,
+    "dry_below": 0.05,
+    "soggy_above": 0.7,
+    "root_days": 15,
+    "about": "A tight rosette of fleshy leaves that store water. It wants a good soak, then dry soil. Older plants surround themselves with offsets that can be pulled off and potted."
   }
 ]

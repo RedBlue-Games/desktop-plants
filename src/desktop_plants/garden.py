@@ -117,8 +117,10 @@ class Garden:
         return plant
 
     def take_cutting(self, parent: Plant, seed: str, node: int, now: float) -> Plant:
-        """Prune the parent and put the piece in a glass of water."""
+        """Take a piece off. It goes into a glass of water, or into a pot if it has roots."""
         habit = parent.species.habit
+        offset = any(s.seed == seed and s.kind != "stem" for s in parent.shoots)
+        rooted = offset and botany.HABITS[habit].offset_rooted
         parent.shoots, piece = botany.cut(habit, parent.shoots, parent.growth_days, seed, node)
         cutting = Plant(
             parent.species_id,
@@ -127,14 +129,14 @@ class Garden:
             parent_id=parent.id,
             parent_name=parent.name,
             generation=parent.generation + 1,
-            moisture=1.0,
+            moisture=0.6 if rooted else 1.0,
             health=parent.health,
-            shoots=botany.regrow_piece(piece),
-            in_glass=True,
+            shoots=botany.regrow_piece(habit, piece),
+            in_glass=not rooted,
             pot=parent.pot,
         )
-        parent.note(now, "A cutting was taken")
-        cutting.note(now, f"Cut from {parent.name}")
+        parent.note(now, "A young plant was separated" if offset else "A cutting was taken")
+        cutting.note(now, f"Taken from {parent.name}")
         self.plants.append(cutting)
         return cutting
 

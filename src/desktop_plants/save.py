@@ -19,6 +19,7 @@ class Settings:
     size: int = 3  # screen pixels per art pixel
     locked: bool = False  # clicks pass through the whole garden
     on_top: bool = False
+    sound: bool = True
 
 
 @dataclass

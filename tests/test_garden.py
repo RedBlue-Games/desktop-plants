@@ -69,7 +69,9 @@ def test_speed_scales_time():
     assert fast.plants[0].growth_days == pytest.approx(normal.plants[0].growth_days)
 
 
-@pytest.mark.parametrize("species_id", ["pothos_golden", "monstera_deliciosa", "spider_plant"])
+@pytest.mark.parametrize(
+    "species_id", ["pothos_golden", "monstera_deliciosa", "spider_plant", "sweet_basil"]
+)
 def test_a_cutting_roots_is_potted_and_can_be_cut_again(species_id):
     garden = garden_with(species_id)
     parent = garden.plants[0]
@@ -99,3 +101,16 @@ def test_neglected_cutting_survives():
     garden.advance(garden.simulated_until + 5 * DAY)
     assert not cutting.thirsty
     assert cutting.health > MIN_HEALTH
+
+
+@pytest.mark.parametrize("species_id", ["snake_plant", "mexican_snowball"])
+def test_a_rooted_pup_goes_straight_into_a_pot(species_id):
+    garden = garden_with(species_id)
+    parent = garden.plants[0]
+    grow(garden, 80)
+    pup = garden.take_cutting(parent, *parent.cut_points()[0], now=0)
+    assert not pup.in_glass
+    assert pup.parent_id == parent.id
+    leaves = pup.leaves
+    grow(garden, 60)
+    assert pup.leaves > leaves

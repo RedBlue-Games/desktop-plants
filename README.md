@@ -7,6 +7,8 @@ A cozy garden of houseplants that lives on your desktop and grows in real time. 
 | Golden Pothos | Monstera | Spider Plant |
 | --- | --- | --- |
 | ![Pothos](docs/art/pothos.png) | ![Monstera](docs/art/monstera.png) | ![Spider Plant](docs/art/spider.png) |
+| **Snake Plant** | **Sweet Basil** | **Mexican Snowball** |
+| ![Snake Plant](docs/art/snake.png) | ![Sweet Basil](docs/art/basil.png) | ![Mexican Snowball](docs/art/echeveria.png) |
 
 Each picture shows growth over time, then thirst and pruning, then a cutting going from glass to pot.
 
@@ -21,7 +23,7 @@ python dev.py run
 
 - **Drag** plants and furniture to move them. A plant dropped near a surface snaps onto it and moves along with that furniture.
 - **Right-click** a plant to water it, prune it, change its pot, rename or remove it.
-- **Take a cutting:** choose "Prune and take cutting", then click one of the round markers. Click anywhere else on the plant to cancel. The piece goes into a glass of water. Once its roots have grown, right-click it and choose "Move to a pot".
+- **Take a cutting:** choose "Prune and take cutting", then click one of the round markers. Click anywhere else on the plant to cancel. The piece goes into a glass of water. Once its roots have grown, right-click it and choose "Move to a pot". Snake Plants and Mexican Snowballs make pups instead, which already have roots and go straight into a pot.
 - **Right-click furniture** to change its color or remove it.
 - **Open the Garden menu** from any plant or piece of furniture, or right-click the tray icon, for the garden book, new plants and furniture, size, lock, start with Windows and quit.
 
@@ -43,6 +45,7 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/desktop.py`: windows, dragging, menus and tray
 - `src/desktop_plants/theme.py`: the look of menus and dialogs
 - `src/desktop_plants/book.py`: the garden book
+- `src/desktop_plants/sounds.py`: short synthesized sounds
 - `src/desktop_plants/save.py`: the save file
 - `src/desktop_plants/data/species.json`: species and their care values
 

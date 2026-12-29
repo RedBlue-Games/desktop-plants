@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from desktop_plants import plant_art
+from desktop_plants.botany import HABITS
 from desktop_plants.garden import Garden, Plant
 from desktop_plants.plant_art import Look
 from desktop_plants.species import Species, all_species
@@ -38,6 +39,7 @@ class GardenBook(Dialog):
     def _page(self, title: str, show) -> tuple[QWidget, QTreeWidget, QTextBrowser]:
         page, tree, text = QWidget(), QTreeWidget(), QTextBrowser()
         tree.setHeaderLabel(title)
+        tree.setFont(self.font())
         tree.currentItemChanged.connect(lambda item: item and show(item, text))
         layout = QHBoxLayout(page)
         layout.addWidget(tree, 2)
@@ -90,6 +92,9 @@ class GardenBook(Dialog):
         species: Species = item.data(0, Qt.ItemDataRole.UserRole)
         sample = Plant(species.id, species.name, 0, id=species.id)
         days_dry = (1 - species.dry_below) / species.water_use_per_day
+        rooting = f"Cuttings root in about {species.root_days:.0f} days."
+        if HABITS[species.habit].offset_rooted:
+            rooting = "Its pups come with roots and go straight into a pot."
         grown = sum(p.species_id == species.id for p in self.garden.plants)
         self._show(
             text,
@@ -97,7 +102,7 @@ class GardenBook(Dialog):
             f"<h2>{species.name}</h2><p><i>{species.scientific_name}</i></p>"
             f"<p>{species.about}</p>"
             f"<p>A fully watered pot lasts about {days_dry:.0f} days. "
-            f"Cuttings root in about {species.root_days:.0f} days.</p>"
+            f"{rooting}</p>"
             f"<p>In your garden: {grown}</p>",
         )
 

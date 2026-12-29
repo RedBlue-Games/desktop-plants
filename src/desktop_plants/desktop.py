@@ -19,7 +19,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
-from desktop_plants import autostart, furniture, plant_art, save, theme
+from desktop_plants import autostart, botany, furniture, plant_art, save, sounds, theme
 from desktop_plants.book import GardenBook
 from desktop_plants.furniture import KINDS, WOODS, Furniture
 from desktop_plants.garden import Garden, Plant
@@ -213,6 +213,10 @@ class Desktop(QObject):
         }
         save.store(self.save_path, self.data)
 
+    def _sound(self, name: str) -> None:
+        if self.settings.sound:
+            sounds.play(name)
+
     # Player actions
 
     def add_plant(self, species_id: str) -> None:
@@ -222,6 +226,7 @@ class Desktop(QObject):
 
     def water(self, plant: Plant) -> None:
         plant.water()
+        self._sound("water")
         self.tick()
         self.save()
 
@@ -230,6 +235,7 @@ class Desktop(QObject):
 
     def cut(self, plant: Plant, point: tuple[str, int]) -> None:
         cutting = self.garden.take_cutting(plant, *point, time.time())
+        self._sound("snip")
         self._show_plant(cutting, near=self.items[plant.id])
         self.tick()
         self._stack()
@@ -237,6 +243,7 @@ class Desktop(QObject):
 
     def move_to_pot(self, plant: Plant) -> None:
         plant.move_to_pot(time.time())
+        self._sound("pot")
         self.tick()
         self.save()
 
@@ -294,6 +301,10 @@ class Desktop(QObject):
         for item in self._all_items():
             item.set_behavior(self.settings.locked, self.settings.on_top)
         self.set_visible(self.visible)
+        self.save()
+
+    def set_sound(self, on: bool) -> None:
+        self.settings.sound = on
         self.save()
 
     def set_size(self, size: int) -> None:
@@ -481,6 +492,7 @@ class Desktop(QObject):
         if below:
             _, self.data.resting[plant_id], y = min(below)
             item.stand_at(QPoint(foot.x(), y))
+            self._sound("place")
         else:
             self.data.resting.pop(plant_id, None)
         self.save()
@@ -509,7 +521,9 @@ class Desktop(QObject):
             pot_up = menu.addAction("Move to a pot", lambda: self.move_to_pot(plant))
             pot_up.setEnabled(plant.rooted >= 1)
         else:
-            text = "Cut a plantlet…" if species.habit == "spider" else "Prune and take cutting…"
+            text = {"stolon": "Cut off a plantlet…", "pup": "Separate a pup…"}.get(
+                botany.HABITS[species.habit].offset, "Prune and take cutting…"
+            )
             prune = menu.addAction(text, lambda: self.start_pruning(plant))
             prune.setEnabled(bool(self._markers(plant)))
             pots = menu.submenu("Pot")
@@ -568,6 +582,7 @@ class Desktop(QObject):
             action.setCheckable(True)
             action.setData(size)
             group.addAction(action)
+        sound = self._toggle(menu, "Sounds", self.set_sound)
         startup = None
         if autostart.SUPPORTED:
             startup = self._toggle(menu, "Start with Windows", autostart.set_enabled)
@@ -578,6 +593,7 @@ class Desktop(QObject):
             shown.setChecked(self.visible)
             locked.setChecked(self.settings.locked)
             on_top.setChecked(self.settings.on_top)
+            sound.setChecked(self.settings.sound)
             for action in group.actions():
                 action.setChecked(action.data() == self.settings.size)
             if startup:

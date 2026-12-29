@@ -2,7 +2,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 
-from desktop_plants import autostart
+from desktop_plants import autostart, sounds
 from desktop_plants.book import GardenBook
 from desktop_plants.desktop import Desktop
 from desktop_plants.furniture import KINDS
@@ -12,6 +12,7 @@ from desktop_plants.furniture import KINDS
 def desktop(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(autostart, "is_enabled", lambda: False)
     monkeypatch.setattr(autostart, "set_enabled", lambda on: None)
+    monkeypatch.setattr(sounds, "play", lambda name: None)
     desktop = Desktop(tmp_path / "garden.json")
     for plant in desktop.garden.plants:
         for _ in range(35):

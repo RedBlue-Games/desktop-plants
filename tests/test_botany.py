@@ -4,7 +4,8 @@ import pytest
 
 from desktop_plants import botany
 
-PRUNED = ["pothos", "monstera"]
+PRUNED = [name for name, habit in botany.HABITS.items() if habit.buds]
+OFFSETS = [name for name, habit in botany.HABITS.items() if habit.offsets]
 
 
 def test_leaves_only_get_older_and_more_numerous():
@@ -55,15 +56,22 @@ def test_repeated_random_pruning_keeps_the_plant_consistent(habit):
         growth += rng.uniform(0, 12)
 
 
-def test_spider_plant_replaces_a_cut_stolon():
-    shoots, growth = botany.starter_shoots("spider", "a"), 0.0
-    while growth < 40:
+@pytest.mark.parametrize("habit", OFFSETS)
+def test_a_plant_replaces_a_taken_offset(habit):
+    shoots, growth = botany.starter_shoots(habit, "a"), 0.0
+    while growth < 50:
         growth += 0.5
-        shoots = botany.sprout("spider", shoots, growth)
-    assert sum(s.kind == "stolon" for s in shoots) == 3
-    stays, _ = botany.cut("spider", shoots, growth, *botany.cut_points("spider", shoots, growth)[0])
-    assert sum(s.kind == "stolon" for s in stays) == 2
-    assert len(botany.sprout("spider", stays, growth + 5)) == len(shoots)
+        shoots = botany.sprout(habit, shoots, growth)
+    assert len(shoots) == 4
+    stays, _ = botany.cut(habit, shoots, growth, *botany.cut_points(habit, shoots, growth)[0])
+    assert len(stays) == 3
+    assert len(botany.sprout(habit, stays, growth + 9)) == 4
+
+
+def test_cut_basil_grows_two_branches():
+    shoots = botany.starter_shoots("basil", "a")
+    stays, _ = botany.cut("basil", shoots, 12, *botany.cut_points("basil", shoots, 12)[1])
+    assert len(stays) == len(shoots) + 2
 
 
 def test_invalid_cut_is_refused():

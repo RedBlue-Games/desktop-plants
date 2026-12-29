@@ -28,7 +28,28 @@ Research so far used search summaries of these pages, not the full papers.
 - Simplified: the game does not require short days for stolons, so they appear all year.
 - To find: leaf length and the rate of new leaves.
 
+## Snake Plant, *Dracaena trifasciata*
+
+- Sourced: cuttings take 4 to 6 weeks to root. [UF/IFAS](https://hort.ifas.ufl.edu/database/lppi/sp349.shtml)
+- Sourced: it can be propagated by dividing the rhizome, the way the game does it. [Gardening Know How](https://gardeningknowhow.com/houseplants/snake-plant/snake-plant-propagation.htm)
+- Estimate: leaf shape, banding and yellow edges (as in 'Laurentii'), about one new leaf every two weeks, pups after about 17 days.
+- Simplified: only division is possible. Leaf cuttings are not in the game.
+
+## Sweet Basil, *Ocimum basilicum*
+
+- Sourced: pinching the growing tip encourages new shoots. [PlantVillage](https://plantvillage.psu.edu/topics/basil/infos)
+- Sourced: stem cuttings root in water, with estimates from a few days to about two weeks. [Gardener's Path](https://gardenerspath.com/plants/herbs/propagate-basil/)
+- Estimate: leaves in crossed pairs, and exactly two branches below a cut. Both are commonly described, but no source was found yet.
+- Simplified: it lives on instead of dying after flowering.
+
+## Mexican Snowball, *Echeveria elegans*
+
+- Sourced: reproduces from leaves, offsets and stem cuttings. [Epic Gardening](https://www.epicgardening.com/echeveria-elegans/)
+- Sourced: water thoroughly, then let the soil dry completely. Overwatering can rot the roots. [Almanac](https://www.almanac.com/plant/echeveria)
+- Estimate: leaf count, growth rate, and offsets after about 20 days.
+- Simplified: only offsets can be taken, and too much water slows growth instead of rotting the roots.
+
 ## Pruning and rooting
 
-- Simplified: a cut stem sprouts one new shoot from the node below after 4 growth days. All cuttings root if kept in water.
-- Estimate: rooting takes 8 days for Pothos (faster than the sourced 3 to 4 weeks, to match the game's quicker pace), 10 for Monstera and 5 for Spider Plant.
+- Simplified: a cut stem sprouts one new shoot from the node below after 4 growth days. Basil sprouts two. All cuttings root if kept in water.
+- Estimate: rooting takes 8 days for Pothos (faster than the sourced 3 to 4 weeks, to match the game's quicker pace), 10 for Monstera, and 5 for Spider Plant and Basil.
