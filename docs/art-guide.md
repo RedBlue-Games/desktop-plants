@@ -7,7 +7,7 @@ What good pixel-art sources teach, and what it means for this game. In our own w
 | What we do now | What the sources say | Change |
 | --- | --- | --- |
 | At 125% Windows scaling, art pixels come out 3, 2, 3, 2 screen pixels wide | All art pixels on screen should have one size [1] | Size sprites in real screen pixels, as rooms already do |
-| Rugs narrow toward the back, while floorboards and furniture don't | Vanishing lines are perspective, parallel lines are a view; don't mix them by accident [2] | Draw rugs with parallel sides |
+| Rugs and floorboard rows shrink toward the back, while board joints and furniture don't | Vanishing lines are perspective, parallel lines are a view; don't mix them by accident [2] | Rugs with parallel sides, floorboard rows of equal height |
 | The brick wall shows every brick | Show groups of bricks and leave calm areas between them [3] | Only scattered groups of bricks |
 | Basil and *Echeveria* are crowded with outlines | Imply a leafy mass with a few similar clusters; too much variety is noise [4] | Shade the plant as one mass, then define only the front leaves |
 | The walking cat's shoulders and hips rise together | They rise and fall in opposition, by equal amounts [5] | Offset them by half a step |
@@ -37,4 +37,4 @@ What good pixel-art sources teach, and what it means for this game. In our own w
 8. SLYNYRD, [Intro to Animation](https://www.slynyrd.com/blog/2018/8/19/pixelblog-8-intro-to-animation)
 9. SLYNYRD, [Wind Effects](https://www.slynyrd.com/blog/2021/7/16/pixelblog-33-wind-effects)
 
-Also useful: Pixel Parmesan on [anti-aliasing](https://pixelparmesan.com/anti-aliasing-fundamentals-for-pixel-artists), [resolution](https://pixelparmesan.com/blog/choosing-the-right-resolution-for-your-pixel-art) and [color](https://pixelparmesan.com/blog/color-theory-for-pixel-artists-its-all-relative), and Tuts+ on [walking four-legged animals](https://design.tutsplus.com/tutorials/how-to-animate-a-four-legged-animal-walking--cms-26789).
+Also useful: Pixel Parmesan on [anti-aliasing](https://pixelparmesan.com/blog/anti-aliasing-fundamentals-for-pixel-artists), [resolution](https://pixelparmesan.com/blog/choosing-the-right-resolution-for-your-pixel-art) and [color](https://pixelparmesan.com/blog/color-theory-for-pixel-artists-its-all-relative), and Tuts+ on [walking four-legged animals](https://design.tutsplus.com/tutorials/how-to-animate-a-four-legged-animal-walking--cms-26789).
