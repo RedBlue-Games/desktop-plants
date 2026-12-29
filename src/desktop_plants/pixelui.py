@@ -25,6 +25,22 @@ def font(bold: bool = False, italic: bool = False) -> QFont:
     return chosen
 
 
+_fitted: dict[tuple[int, int, int], QImage] = {}  # pictures already cropped and shrunk
+
+
+def halved(image: QImage) -> QImage:
+    """Half the size, keeping the darkest pixel of each four so that thin lines survive."""
+    small = QImage(image.width() // 2, image.height() // 2, QImage.Format.Format_ARGB32)
+    small.fill(0)
+    for y in range(small.height()):
+        for x in range(small.width()):
+            four = [image.pixelColor(2 * x + i % 2, 2 * y + i // 2) for i in range(4)]
+            solid = [color for color in four if color.alpha() == 255]
+            if solid:
+                small.setPixelColor(x, y, min(solid, key=lambda color: color.lightness()))
+    return small
+
+
 class Page:
     """One frame being painted. Remembers which areas can be clicked."""
 
@@ -108,13 +124,23 @@ class Page:
 
     def picture(self, image: QImage, x: int, y: int, width: int, height: int) -> None:
         """Center an image in an area, cropping its empty border and halving it if too big."""
-        solid = QRegion(QPixmap.fromImage(image).mask()).boundingRect()
-        image = image.copy(solid) if solid.isValid() else image
-        while image.width() > width or image.height() > height:
-            image = image.scaled(image.width() // 2, image.height() // 2)
+        key = (image.cacheKey(), width, height)
+        if key not in _fitted:
+            if len(_fitted) > 80:
+                _fitted.clear()
+            _fitted[key] = self._fit(image, width, height)
+        image = _fitted[key]
         self.painter.drawImage(
             x + (width - image.width()) // 2, y + (height - image.height()) // 2, image
         )
+
+    @staticmethod
+    def _fit(image: QImage, width: int, height: int) -> QImage:
+        solid = QRegion(QPixmap.fromImage(image).mask()).boundingRect()
+        image = image.copy(solid) if solid.isValid() else image
+        while image.width() > width or image.height() > height:
+            image = halved(image)
+        return image
 
 
 class PixelWindow(QWidget):

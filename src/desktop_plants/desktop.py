@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer
@@ -16,8 +16,19 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QSystemTrayIcon, QWidget
 
-from desktop_plants import backdrop, furniture, palette, plant_art, save, sounds, theme, tools
+from desktop_plants import (
+    backdrop,
+    cat_art,
+    furniture,
+    palette,
+    plant_art,
+    save,
+    sounds,
+    theme,
+    tools,
+)
 from desktop_plants.book import GardenBook
+from desktop_plants.cat_life import CAT, HALF, CatLife
 from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
 from desktop_plants.pixelui import Bubble
@@ -30,6 +41,7 @@ POT_HALF = 21  # art pixels that a small plant needs on each side
 LARGE_HALF = 48
 SNAP = 10  # art pixels
 MARKER = 3  # art pixels, radius of a mark to click with a tool
+ROOM = "room"  # what things on a window sill of the room rest on
 FOLLOW_MS = 16
 TICK_MS = 1000
 
@@ -181,7 +193,9 @@ class Desktop(QObject):
         self.furniture_items: dict[str, DesktopItem] = {}
         self.tool_items: dict[str, DesktopItem] = {}
         self.bench: PottingBench | None = None
-        self.sky = furniture.sky_at(time.localtime().tm_hour)
+        self.cat_item: DesktopItem | None = None
+        self.cat_life: CatLife | None = None
+        self.sky = backdrop.sky_at(time.localtime().tm_hour)
         self.pictures: dict[str, PlantPicture] = {}
         self._build_items()
         self.book = GardenBook(self)
@@ -212,12 +226,14 @@ class Desktop(QObject):
     @property
     def standing(self) -> dict[str, DesktopItem]:
         """Everything that stands on furniture or the floor."""
-        return {**self.items, **self.tool_items}
+        cat = {CAT: self.cat_item} if self.cat_item else {}
+        return {**self.items, **self.tool_items, **cat}
 
     def enter(self) -> None:
         """Show the player's room again. `leave` gives the desktop back."""
         if self.settings.background:
             self.set_background(self.settings.background)
+        self._fit_sills()
 
     def leave(self) -> None:
         self.put_back()
@@ -235,11 +251,13 @@ class Desktop(QObject):
                 self.pictures[plant.id] = latest
                 self.items[plant.id].set_sprite(latest.sprite)
 
-        sky = furniture.sky_at(time.localtime().tm_hour)
+        sky = backdrop.sky_at(time.localtime().tm_hour)
         if sky != self.sky:
             self.sky = sky
             for piece in self.data.furniture:
                 self.furniture_items[piece.id].set_sprite(self._furniture_sprite(piece))
+            if backdrop.is_ours(backdrop.current_wallpaper(), self.save_path.parent):
+                self.enter()  # new light in the room
         if self.book.isVisible():
             self.book.refresh()
 
@@ -334,6 +352,8 @@ class Desktop(QObject):
         self.data.furniture.remove(piece)
         self.data.resting = {p: f for p, f in self.data.resting.items() if f != piece.id}
         self._discard(self.furniture_items.pop(piece.id))
+        if self.cat_life:
+            self.cat_life.play(iter(()))  # it may have lost its place
         self._settle()
         self.save()
 
@@ -342,6 +362,8 @@ class Desktop(QObject):
         self.put_back()
         for item in self._all_items():
             item.setVisible(visible)
+        if self.cat_life:
+            self.cat_life.start() if visible else self.cat_life.stop()
         self._stack()
 
     def set_behavior(self, *, locked: bool | None = None, on_top: bool | None = None) -> None:
@@ -370,10 +392,12 @@ class Desktop(QObject):
                 c + round((f - c) / old * size) for c, f in zip(corner, foot, strict=True)
             ]
         self.settings.size = size
+        if self.cat_life:
+            self.cat_life.stop()
         for item in self._all_items():
             self._discard(item)
         self.items, self.furniture_items, self.pictures = {}, {}, {}
-        self.tool_items = {}
+        self.tool_items, self.cat_item, self.cat_life = {}, None, None
         self._build_items()
         self.save()
         self.enter()  # the room follows the new size
@@ -384,6 +408,7 @@ class Desktop(QObject):
         if not name:
             self._restore_wallpaper()
             settings.background = ""
+            self._fit_sills()
             self.save()
             return
         current = backdrop.current_wallpaper()
@@ -395,8 +420,9 @@ class Desktop(QObject):
         covered = whole.bottom() - screen.availableGeometry().bottom()
         width, height = round(whole.width() * ratio), round(whole.height() * ratio)
         pixel = max(1, round(settings.size * ratio))
-        if backdrop.show(name, folder, width, height, pixel, round(covered * ratio)):
+        if backdrop.show(name, folder, width, height, pixel, round(covered * ratio), self.sky):
             settings.background = name
+            self._fit_sills()
             self._settle()
         self.save()
 
@@ -406,6 +432,85 @@ class Desktop(QObject):
             backdrop.current_wallpaper(), self.save_path.parent
         ):
             backdrop.set_wallpaper(self.settings.own_wallpaper)
+
+    def _sills(self) -> list[tuple[int, int, int]]:
+        """(left, right, y) on screen of every window sill in the room."""
+        if not self.settings.background:
+            return []
+        screen, size = QGuiApplication.primaryScreen(), self.settings.size
+        whole, area = screen.geometry(), screen.availableGeometry()
+        covered = whole.bottom() - area.bottom()
+        floor = backdrop.floor_line(whole.height(), covered, size)
+        width = -(-whole.width() // size)
+        return [
+            (
+                max(area.left(), whole.left() + (o.left - 12) * size),
+                min(area.right(), whole.left() + (o.left + o.width + 12) * size),
+                whole.top() + o.sill * size - 5 * size,
+            )
+            for o in backdrop.openings(self.settings.background, width, floor)
+        ]
+
+    def _fit_sills(self) -> None:
+        """Move what stands on a sill to the closest sill of the room there is now."""
+        sills = self._sills()
+        for key, item in self.standing.items():
+            if self.data.resting.get(key) != ROOM:
+                continue
+            if not sills:
+                del self.data.resting[key]
+                continue
+            foot = item.foot_position()
+
+            def fitted(sill, foot=foot, half=item.half) -> QPoint:
+                left, right, y = sill
+                return QPoint(max(left + half, min(right - half, foot.x())), y)
+
+            item.stand_at(min(map(fitted, sills), key=lambda p: (p - foot).manhattanLength()))
+
+    def floor_area(self) -> QRect:
+        return QGuiApplication.primaryScreen().availableGeometry()
+
+    # The cat
+
+    def adopt(self, cat: save.Cat) -> None:
+        self.data.cat = cat
+        self._show_cat()
+        self._stack()
+        self.save()
+
+    def say_goodbye(self) -> None:
+        """The cat moves out."""
+        self.cat_life.stop()
+        self._discard(self.cat_item)
+        self.data.cat = self.cat_item = self.cat_life = None
+        self.data.resting.pop(CAT, None)
+        self.save()
+
+    def dress(self, **changes) -> None:
+        self.data.cat.look = replace(self.data.cat.look, **changes)
+        self.cat_life.show_pose(self.cat_life.pose)
+        self.save()
+
+    def _show_cat(self) -> None:
+        size = self.settings.size
+        blank = QPixmap(cat_art.WIDTH * size, cat_art.HEIGHT * size)
+        blank.fill(Qt.GlobalColor.transparent)
+        item = DesktopItem(blank, QPoint(*cat_art.FOOT) * size, size, HALF)
+        item.on_right_click = lambda: self._right_clicked("cat")
+        item.set_behavior(self.settings.locked, self.settings.on_top)
+        self.cat_item = item
+        area = self.floor_area()
+        self._place(item, CAT, QPoint(area.center().x(), area.bottom() - 5 * size))
+        self.cat_life = CatLife(self, item)
+        self.cat_life.show_pose(self.cat_life.pose)
+        item.setVisible(self.visible)
+        if self.visible:
+            self.cat_life.start()
+
+    def ball_sprite(self, piece: Furniture, turned: float) -> QPixmap:
+        image = furniture.draw_ball(piece.wood, turned)
+        return enlarge(QPixmap.fromImage(image), self.settings.size)
 
     def fetch_tools(self) -> None:
         x = self.book.geometry().left() + 60 * self.settings.size
@@ -605,6 +710,8 @@ class Desktop(QObject):
             self._show_plant(plant)
         for home in tools.HOMES:
             self._show_tool(home)
+        if self.data.cat:
+            self._show_cat()
         self._stack()
 
     def _show_tool(self, home: str) -> None:
@@ -641,6 +748,11 @@ class Desktop(QObject):
         area = QGuiApplication.primaryScreen().availableGeometry()
         size, kind = self.settings.size, KINDS[piece.kind]
         taken = [i.geometry() for i in self._all_items() if i is not item]
+        if kind.on_wall and self.settings.background != "greenhouse":  # leave windows clear
+            taken += [
+                QRect(left - 24 * size, y - 190 * size, right - left + 48 * size, 210 * size)
+                for left, right, y in self._sills()
+            ]
         step = 20 * size
         lowest = area.bottom() - kind.height * size
         heights = [lowest]
@@ -659,16 +771,18 @@ class Desktop(QObject):
         item.deleteLater()
 
     def _stack(self) -> None:
-        """Back to front: windows, the wall, then the floor from far to near. Whatever stands
+        """Back to front: window sills, the wall, then the floor from far to near. Whatever stands
         on furniture is in front of it."""
         pieces = {piece.id: KINDS[piece.kind] for piece in self.data.furniture}
 
         def depth(key: str) -> tuple[int, int, int, int]:
             base = key if key in pieces else self.data.resting.get(key)
+            if base == ROOM:
+                return 0, 0, 1, self.standing[key].foot_position().y()
             if base not in pieces:
                 return 2, self.standing[key].foot_position().y(), 1, 0
             item, kind = self.furniture_items[base], pieces[base]
-            layer = 2 if not kind.on_wall else 0 if kind.name == "Window" else 1
+            layer = 1 if kind.on_wall else 2
             bottom = item.y() + kind.height * self.settings.size
             height = 0 if key == base else self.standing[key].foot_position().y()
             return layer, bottom, int(key != base), height
@@ -708,7 +822,7 @@ class Desktop(QObject):
             for surface in KINDS[piece.kind].surfaces:
                 left, right = (corner.x() + x * size for x in (surface.left, surface.right))
                 found.append((piece.id, left, right, corner.y() + surface.y * size))
-        return found
+        return found + [(ROOM, *sill) for sill in self._sills()]
 
     def _is_free(self, item: DesktopItem, x: int, y: int) -> bool:
         """Whether an item could stand here without crowding others at about this height."""
@@ -780,6 +894,8 @@ class Desktop(QObject):
                 self._furniture_moved(piece.id, QPoint(0, wanted - foot))
         for key, item in self.standing.items():
             foot = item.foot_position()
+            if key == CAT:
+                continue  # it finds its own way down
             if key not in self.data.resting and screen.geometry().contains(foot):
                 item.stand_at(QPoint(foot.x(), max(highest, min(lowest, foot.y()))))
 

@@ -11,7 +11,7 @@ from functools import lru_cache
 
 from PySide6.QtGui import QImage
 
-from desktop_plants import palette
+from desktop_plants import craft, palette
 from desktop_plants.botany import Shoot, leaf_ages
 from desktop_plants.garden import Plant
 
@@ -135,6 +135,7 @@ class Canvas:
         width, height = self.frame.width, self.frame.height
         image = QImage(width, height, QImage.Format.Format_ARGB32)
         image.fill(0)
+        craft.join_clusters(self.pixels)
         for (x, y), wanted in self.pixels.items():
             if 0 <= x < width and 0 <= y < height:
                 image.setPixel(x, y, palette.argb(wanted))
@@ -341,13 +342,15 @@ def _strap(canvas, path, thick, palette) -> None:
                 distance = math.hypot(spot[0] - x, spot[1] - y)
                 if distance <= width + 0.35:
                     cells[spot] = min(distance, cells.get(spot, 9))
-    for x, y in cells:
-        for spot in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+    thin = thick < 1
+    for x, y in cells:  # a shadow below is enough; a full outline would swallow the leaf
+        for spot in ((x, y + 1),) if thin else ((x, y + 1), (x + 1, y)):
             if spot not in cells:
-                canvas[spot] = INK
+                canvas[spot] = palette[0] if thin else INK
     for (x, y), distance in cells.items():
         above = (x, y - 1) not in cells
-        canvas[x, y] = CREAM if distance < 0.55 else palette[3 if above else 2]
+        pale = distance < 0.55 and not thin
+        canvas[x, y] = CREAM if pale else palette[3 if above else 2]
 
 
 # Dracaena trifasciata: stiff upright leaves, pups from the underground stem
@@ -383,21 +386,23 @@ def _sword(canvas, base, lean, height, half, wilt, rng) -> None:
     """Dark leaf with pale crossbands and yellow edges, as in the variety 'Laurentii'."""
     phase = rng.uniform(0, 9)
     faded = rng.random() < 0.2 * wilt
+    colors = TIRED if faded else SNAKE
+    body, rows = set(), []
     for i in range(int(height) + 1):
         t = i / height
-        middle = base + lean * t**1.6
         width = half * (0.65 + 0.5 * math.sin(math.pi * min(1, t * 0.9 + 0.1))) * (1 - t**6)
-        width *= 1 - 0.12 * wilt
-        y = canvas.soil_y + 1 - i
-        left, right = round(middle - width), round(middle + width)
+        whole = max(1, round(2 * width * (1 - 0.12 * wilt)))
+        left = round(base + lean * t**1.6 - whole / 2)
+        rows.append((canvas.soil_y + 1 - i, left, left + whole - 1))
+        body |= {(x, rows[-1][0]) for x in range(left, left + whole)}
+    for spot, color in craft.outline(body, colors[0], INK).items():
+        canvas[spot] = color
+    for i, (y, left, right) in enumerate(rows):
         for x in range(left, right + 1):
-            band = math.sin(phase + i * 0.75 + math.sin(x * 1.3 + phase) * 0.9) > 0.35
-            color = (TIRED if faded else SNAKE)[3 if band else 1]
-            if right - left >= 3 and x in (left, right):
-                color = YELLOW
-            canvas[x, y] = color
-        canvas[left - 1, y] = INK
-        canvas[right + 1, y] = INK
+            step = i + (x - left) // 2 % 2  # bands zigzag in two-pixel clusters
+            banded = math.sin(phase + step * 0.75) > 0.3
+            edged = right - left >= 3 and x in (left, right)
+            canvas[x, y] = YELLOW if edged else colors[3 if banded else 1]
 
 
 # Ocimum basilicum: square upright stems, leaves in crossed pairs, two buds below a cut
@@ -468,29 +473,29 @@ def _succulent(canvas, center, seed, ages, radius, wilt) -> None:
         half = radius * (0.13 + 0.19 * outer) * (1 - 0.2 * wilt)
         ax, ay = math.cos(turn), math.sin(turn)
         lift = (1 - outer) * radius * 0.4
-        body = {}
+        cells = {}
         reach = int(length) + 2
         for dy in range(-reach, reach + 1):
             for dx in range(-reach, reach + 1):
                 # Undo the tilt, then measure along and across the leaf
-                fx, fy = dx, dy / 0.58
+                fx, fy = dx, dy / 0.62
                 u, v = (fx * ax + fy * ay) / length, (-fx * ay + fy * ax) / half
                 if 0 <= u <= 1 and abs(v) <= _spoon(u):
                     spot = (round(center[0]) + dx, round(center[1] - lift) + dy)
-                    body[spot] = (u, v)
-        tired = place < count * 0.15 * wilt
-        palette = TIRED if tired else ECHEVERIA
-        for spot, (u, v) in body.items():
-            tone = 2 + (u > 0.55) + (outer < 0.35) - (u < 0.3)
-            if v * ax > 0.45:
+                    cells[spot] = (u, v)
+        body = craft.smooth(set(cells))
+        colors = TIRED if place < count * 0.15 * wilt else ECHEVERIA
+        edge = colors[0] if outer < 0.7 else "#394a50"
+        for spot, color in craft.outline(body, colors[0], edge).items():
+            canvas[spot] = color
+        for spot in body:
+            u, v = cells.get(spot, (0.5, 0))
+            # The cupped upper side catches light toward the tip and on the left
+            tone = 2 + (u > 0.5) + (outer < 0.35 and v * ax < 0.3) - (u < 0.28)
+            if v * ax > 0.4:
                 tone -= 1
-            canvas[spot] = palette[max(0, min(4, tone))]
-            if u > 0.93 and radius > 10 and not tired:
-                canvas[spot] = BLUSH
-        for px, py in body:
-            for spot in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
-                if spot not in body:
-                    canvas[spot] = INK if outer > 0.6 else "#34586a"
+            blush = u > 0.86 and radius > 12 and 0.3 < outer and colors is ECHEVERIA
+            canvas[spot] = BLUSH if blush else colors[max(1, min(4, tone))]
 
 
 def _spoon(u: float) -> float:
@@ -598,7 +603,7 @@ def _big_leaf(
     }[kind]
     if tired:
         colors = TIRED
-    angle, half = math.radians(droop), blade * broad * (0.3 + 0.7 * size)
+    angle, half = math.radians(craft.clean_angle(droop)), blade * broad * (0.3 + 0.7 * size)
     along = (turn * math.cos(angle), math.sin(angle))
     reach, body = blade + 3, {}
     for py in range(-reach, reach + 1):
@@ -611,23 +616,22 @@ def _big_leaf(
             if tears and abs(v) > half * 0.3 and (slant * (tears + 1) + (v > 0) * 0.4) % 1 < 0.07:
                 continue
             body[px, py] = (t, v, slant)
-    pixels = {}
-    for px, py in body:
-        for q in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
-            if q not in body:
-                pixels[q] = "#140f14" if kind == "rubber" else INK
-    for spot, (t, v, slant) in body.items():
+    shape = craft.smooth(set(body))
+    edge = "#140f14" if kind == "rubber" else INK
+    pixels = craft.outline(shape, edge if kind == "rubber" else colors[0], edge)
+    veins = {"fiddle": 5, "rubber": 0, "paddle": 0}[kind] if blade > 20 else 0
+    for spot in shape:
+        t, v, slant = body.get(spot, (0.5, half, 0.5))
         tone = 2 + (v < -half * 0.35) - (v > half * 0.2) + (size < 0.75)
-        if abs(v) < 0.6 and t < 0.92:
-            pixels[spot] = "#a8505a" if kind == "rubber" and not tired else colors[4]
-            continue
-        if kind == "fiddle" and blade > 16 and slant * 6.5 % 1 < 0.13:
-            tone = min(4, tone + 1)
-        if kind == "rubber" and v < -half * 0.45 and 0.25 < t < 0.6:
+        if kind == "fiddle" and veins and slant * veins % 1 < 0.17 and abs(v) < half * 0.75:
+            tone += 1
+        if kind == "rubber" and -half * 0.75 < v < -half * 0.4 and 0.2 < t < 0.65:
             tone = 4  # a gloss line
-        if kind == "paddle" and slant * 13 % 1 < 0.2:
-            tone -= 1
-        pixels[spot] = colors[max(0, min(4, tone))]
+        pixels[spot] = colors[max(1 if kind == "paddle" else 0, min(3 if veins else 4, tone))]
+    rib = "#a8505a" if kind == "rubber" and not tired else colors[4]
+    for spot in craft.line((0, 0), (along[0] * blade * 0.9, along[1] * blade * 0.9)):
+        if spot in shape:
+            pixels[spot] = rib
     return tuple(pixels.items())
 
 
@@ -663,8 +667,10 @@ def _strelitzia(canvas: Canvas, state: Look) -> None:
             stalks.append((order, side, bend, top, droop, blade, size, tired, tears))
         for _, side, bend, top, droop, blade, size, tired, tears in sorted(stalks, reverse=True):
             path = _curve((x + side * 2, canvas.soil_y + 1), bend, top)
-            for start, end in zip(path, path[1:], strict=False):
-                _line(canvas, start, end, thick=True, colors=[STRELITZIA[0], STRELITZIA[3]])
+            stalk = [s for a, b in zip(path, path[1:], strict=False) for s in craft.line(a, b)]
+            for dx, color in ((1, STRELITZIA[0]), (0, STRELITZIA[3])):
+                for px, py in stalk:
+                    canvas[px + dx, py] = color
             leaf = _big_leaf("paddle", side, round(droop / 3) * 3, blade, size, tired, tears)
             _stamp(canvas, top, leaf)
 
@@ -697,24 +703,37 @@ def _kentia(canvas: Canvas, state: Look) -> None:
             steps=70,
         )
         colors = TIRED if tired else KENTIA
-        back = 1 if order > 0.5 else 0
-        for i in range(26, 70, 2):
-            t = (i - 26) / 44
-            (px, py), (qx, qy) = path[i], path[i + 1]
-            heading = math.atan2(qy - py, qx - px)
-            reach = 30 * size * math.sin(math.pi * (0.16 + 0.8 * t)) ** 0.8
-            for row in (-1, 1):
-                fan = heading + row * (0.95 - 0.5 * t)
-                tip_x = px + math.cos(fan) * reach
-                tip_y = py + math.sin(fan) * reach + reach * 0.4 + 3 * state.wilt
-                leaflet = _curve((px, py), ((px + tip_x) / 2, (py + tip_y) / 2 - 3), (tip_x, tip_y))
-                for n, (lx, ly) in enumerate(leaflet):
-                    spot = (round(lx), round(ly))
-                    canvas[spot[0], spot[1] + 1] = colors[0]
-                    lit = 3 if row < 0 else 2
-                    canvas[spot] = colors[lit - back + (n < 8)]
+        back = 1 if order > 0.6 else 0
+        for row in (1, -1):  # the far row of leaflets first
+            for i in range(22, 70, 3):
+                t = (i - 22) / 48
+                (px, py), (qx, qy) = path[i], path[i + 1]
+                heading = math.atan2(qy - py, qx - px)
+                reach = 34 * size * math.sin(math.pi * (0.2 + 0.72 * t)) ** 0.7
+                fan = heading + row * (0.8 - 0.45 * t)
+                tip = (
+                    px + math.cos(fan) * reach,
+                    py + math.sin(fan) * reach + reach * 0.45 + 3 * state.wilt,
+                )
+                bend = ((px + tip[0]) / 2, (py + tip[1]) / 2 - 4)
+                _leaflet(canvas, _curve((px, py), bend, tip, 24), colors, row < 0, back)
         for start, end in zip(path, path[1:], strict=False):
             _line(canvas, start, end, colors=["", colors[4]])
+
+
+def _leaflet(canvas, path, colors, near: bool, back: int) -> None:
+    """Three pixels wide, tapering to a point, with its own dark lower edge."""
+    cells = {}
+    for i, (x, y) in enumerate(path):
+        wide = 1 if i > len(path) * 0.72 or i < 2 else 2
+        for k in range(wide):
+            cells[round(x), round(y) + k] = k
+    for x, y in cells:
+        for spot in ((x, y + 1), (x + 1, y)):
+            if spot not in cells:
+                canvas[spot] = colors[0]
+    for spot, k in cells.items():
+        canvas[spot] = colors[max(1, (3 if near else 2) - back - (k > 0 and near))]
 
 
 DRAWERS = {
@@ -751,7 +770,7 @@ def _heart_leaf(
 ) -> None:
     """Heart-shaped base, smooth edge, pointed tip. New leaves are furled and paler."""
     x, y = round(at[0]), round(at[1])
-    angle = math.radians(droop)
+    angle = math.radians(craft.clean_angle(droop))
     along = (turn * math.cos(angle), math.sin(angle))
     broad = 0.36 if plain else 0.44 if marbled else 0.5
     half = blade * broad * (0.35 + 0.65 * size) * (1 - 0.13 * wilt)
@@ -770,20 +789,23 @@ def _heart_leaf(
             if size > 0.6 and _is_open(t, v / half, splits, holes):
                 continue
             body[px, py] = (t, v)
-    for (px, py), (t, v) in body.items():
+    shape = craft.smooth(set(body))
+    for (px, py), color in craft.outline(shape, palette[0], INK).items():
+        canvas[x + px, y + py] = color
+    for px, py in shape:
+        t, v = body.get((px, py), (0.5, half))
         tone = 2 + (v < -half * 0.3) - (v > half * 0.25) + (size < 0.75)
         color = palette[min(4, tone)]
         if blade > 8:
             marbling = math.sin(phase + t * 9 + v * 1.1) * math.sin(phase * 2 + v * 1.6 - t * 6)
-            if abs(v) < 0.5 and 0.1 < t < 0.85:
-                color = palette[4]
-            elif marbled and marbling > 0.6:
+            if marbled and marbling > 0.6:
                 color = YELLOW
         canvas[x + px, y + py] = color
-    for px, py in body:
-        for q in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
-            if q not in body:
-                canvas[x + q[0], y + q[1]] = INK
+    if blade > 8:
+        tip = (along[0] * blade * 0.8, along[1] * blade * 0.8)
+        for px, py in craft.line((0, 0), tip):
+            if (px, py) in shape:
+                canvas[x + px, y + py] = palette[4]
 
 
 def _is_open(t: float, v: float, splits: int, holes: int) -> bool:
@@ -819,14 +841,13 @@ def _curve(a, b, c, steps=40) -> list[tuple[float, float]]:
 
 
 def _line(canvas, start, end, thick=False, colors=STEM) -> None:
-    steps = int(max(abs(end[0] - start[0]), abs(end[1] - start[1]))) + 1
-    for i in range(steps + 1):
-        x = round(start[0] + (end[0] - start[0]) * i / steps)
-        y = round(start[1] + (end[1] - start[1]) * i / steps)
-        if thick:
+    spots = craft.line(start, end)
+    if thick:
+        for x, y in spots:
             canvas[x + 1, y] = colors[0]
             canvas[x, y + 1] = colors[0]
-        canvas[x, y] = colors[1]
+    for spot in spots:
+        canvas[spot] = colors[1]
 
 
 def _glass(canvas, state: Look) -> None:

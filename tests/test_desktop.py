@@ -380,3 +380,15 @@ def test_tray_menu_reflects_settings(desktop):
     desktop.set_behavior(locked=True)
     desktop.tray_menu.aboutToShow.emit()
     assert [a.isChecked() for a in desktop.tray_menu.actions() if a.isCheckable()] == [True, True]
+
+
+def test_evening_light_leaves_a_wallpaper_chosen_meanwhile_alone(desktop):
+    desktop.set_background("plaster")
+    ours = len(desktop.wallpapers)
+    desktop.sky = "another time"
+    desktop.tick()
+    assert len(desktop.wallpapers) == ours + 1  # the room is redrawn in the new light
+    desktop.wallpapers.append("C:/new.jpg")
+    desktop.sky = "another time"
+    desktop.tick()
+    assert desktop.wallpapers[-1] == "C:/new.jpg"

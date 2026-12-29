@@ -67,6 +67,19 @@ def _snip() -> list[float]:
     return samples
 
 
+def _purr() -> list[float]:
+    """Soft puffs at about 25 a second, louder while breathing out."""
+    length = 2.4
+    samples = []
+    for i, sample in enumerate(_hush(length, 0.07, 8)):
+        t = i / RATE
+        puff = max(0.0, math.sin(2 * math.pi * 25 * t)) ** 1.5
+        breath = 0.65 + 0.35 * math.sin(2 * math.pi * t / 1.2)
+        edges = min(1.0, t / 0.25, (length - t) / 0.4)
+        samples.append(sample * puff * breath * edges)
+    return samples
+
+
 def _knock(pitch: float, fade: float) -> list[float]:
     """Something ceramic set down gently."""
     samples = []
@@ -84,6 +97,7 @@ SOUNDS = {
     "water": _water,
     "snip": _snip,
     "page": _page,
+    "purr": _purr,
     "place": lambda: _knock(210, 32),
     "pot": lambda: _knock(330, 20),
 }

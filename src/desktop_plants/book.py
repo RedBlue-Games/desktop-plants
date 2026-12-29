@@ -2,11 +2,12 @@
 
 import time
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QImage
 
-from desktop_plants import autostart, backdrop, furniture, plant_art
+from desktop_plants import autostart, backdrop, cat_art, furniture, plant_art
 from desktop_plants.botany import HABITS
 from desktop_plants.furniture import KINDS, WOODS
 from desktop_plants.garden import Plant
@@ -26,6 +27,7 @@ from desktop_plants.pixelui import (
     PixelWindow,
 )
 from desktop_plants.plant_art import Look
+from desktop_plants.save import Cat
 from desktop_plants.species import all_species
 
 WIDTH, HEIGHT = 422, 256
@@ -35,6 +37,7 @@ TABS = [
     ("plants", "Plants", "#4d8f45"),
     ("species", "Species", "#b9573c"),
     ("furniture", "Furniture", "#a87440"),
+    ("cat", "Cat", "#df84a5"),
     ("room", "Room", "#5179a8"),
     ("settings", "Settings", "#74658f"),
 ]
@@ -57,6 +60,7 @@ class GardenBook(PixelWindow):
         self.first_row = 0
         self.typing: str | None = None  # the new name while renaming
         self.confirming = False
+        self.draft = Cat("Mia")  # until one is adopted
         self.turning = 0  # frames left of the page turn
         self.drawings: dict[object, QImage] = {}
         self.page_timer = QTimer(self, interval=40)
@@ -116,9 +120,9 @@ class GardenBook(PixelWindow):
         self._cover(page)
         getattr(self, f"_{self.tab}_page")(page)
         for i, (_, name, color) in enumerate(TABS):  # name the bookmark under the pointer
-            if self.pointer.x() >= 392 and 20 + i * 36 <= self.pointer.y() < 50 + i * 36:
-                page.box(326, 26 + i * 36, 62, 17, color)
-                page.centered(326, 27 + i * 36, 62, name, color="#ffffff")
+            if self.pointer.x() >= 392 and 18 + i * 36 <= self.pointer.y() < 48 + i * 36:
+                page.box(326, 24 + i * 36, 62, 17, color)
+                page.centered(326, 25 + i * 36, 62, name, color="#ffffff")
         if self.turning > 0:
             width = round((PAGE + 18) * self.turning / 5)
             page.hits.clear()
@@ -128,7 +132,7 @@ class GardenBook(PixelWindow):
     def _cover(self, page: Page) -> None:
         for i, (tab, _, color) in enumerate(TABS):
             chosen = tab == self.tab
-            y = 20 + i * 36
+            y = 18 + i * 36
             hover = page.click(394, y, 28, 30, lambda tab=tab: self.go(tab))
             out = 418 if chosen else 415 if hover else 412
             page.box(386, y, out - 386, 30, color)
@@ -279,6 +283,11 @@ class GardenBook(PixelWindow):
         self.typing = plant.name
 
     def _finish_rename(self) -> None:
+        if self.tab == "cat":
+            self.draft.name = self.typing.strip() or self.draft.name
+            self._settle()
+            self.desktop.save()
+            return
         plant = next((p for p in self.desktop.garden.plants if p.id == self.plant_id), None)
         if plant and self.typing.strip():
             plant.name = self.typing.strip()
@@ -336,13 +345,16 @@ class GardenBook(PixelWindow):
 
     def _furniture_page(self, page: Page) -> None:
         self._title(page, LEFT, "Catalog")
-        for i, (kind, shape) in enumerate(KINDS.items()):
+        for i, (kind, shape) in enumerate(list(KINDS.items())[self.first_row :][:8]):
             x, y = LEFT + i % 2 * 88, TOP + 16 + i // 2 * 53
             hover = page.click(x, y, 84, 50, lambda kind=kind: self._buy(kind))
             page.box(x, y, 84, 50, SHADE if hover else "#fdf6e3", EDGE)
             drawing = self._drawing(("piece", kind), lambda kind=kind: furniture.draw(kind, "oak"))
             page.picture(drawing, x + 2, y + 2, 80, 32)
             page.centered(x, y + 35, 84, shape.name, color=LEAF_DARK if hover else INK)
+
+        words, by = ("Back", -8) if self.first_row else ("More", 8)
+        page.button(LEFT + PAGE - 46, TOP - 8, words, lambda: self._scroll(by), width=44)
 
         self._title(page, RIGHT, "In my garden")
         pieces = self.desktop.data.furniture
@@ -380,6 +392,87 @@ class GardenBook(PixelWindow):
         self.desktop.add_furniture(kind)
         self.piece_id = self.desktop.data.furniture[-1].id
 
+    # Cat
+
+    def _change_cat(self, **changes) -> None:
+        if self.desktop.data.cat:
+            self.desktop.dress(**changes)
+        else:
+            self.draft.look = replace(self.draft.look, **changes)
+
+    def _cat_page(self, page: Page) -> None:
+        mine = self.desktop.data.cat
+        if mine:
+            self.draft = mine
+        look = self.draft.look
+        self._title(page, LEFT, "My cat" if mine else "Adopt a cat")
+        page.box(LEFT, TOP + 18, PAGE, 116, SHADE, EDGE)
+        page.fill(LEFT + 1, TOP + 112, PAGE - 2, 21, EDGE)
+        pose = cat_art.Pose("sit", int(time.time()) % 4 if mine else 0)
+        page.painter.drawImage(LEFT + 24, TOP + 24, cat_art.draw(look, pose))
+        if self.typing is None:
+            end = page.text(LEFT, TOP + 140, self.draft.name, INK, bold=True, width=PAGE - 60)
+            page.button(max(end + 8, LEFT + 60), TOP + 139, "Rename", self._rename_cat)
+        else:
+            page.box(LEFT - 3, TOP + 139, PAGE - 20, 16, "#ffffff")
+            page.text(LEFT, TOP + 140, self.typing + "_", INK, bold=True, width=PAGE - 28)
+        if not mine:
+            page.paragraph(
+                LEFT, TOP + 162, PAGE, "Cats need no care here. They nap, climb and play."
+            )
+            page.button(LEFT, 226, "Bring home", self._adopt, color=LEAF_LIGHT)
+        elif self.confirming:
+            page.text(LEFT, 227, "Find a new home?", WARN)
+            page.button(LEFT + 96, 226, "Yes", self._part, color="#e8b7a4")
+            page.button(LEFT + 130, 226, "Keep", self._settle)
+        else:
+            page.paragraph(
+                LEFT, TOP + 162, PAGE, "Click to pet, drag to carry. Furniture has beds and toys."
+            )
+            page.button(LEFT, 226, "Call over", self._call_cat)
+            page.button(LEFT + 96, 226, "Rehome", self._ask_remove)
+
+        self._title(page, RIGHT, "Looks")
+        y = TOP + 18
+        page.text(RIGHT, y, "Fur")
+        for i, (coat, colors) in enumerate(cat_art.COATS.items()):
+            self._choice(page, RIGHT + i * 22, y + 15, colors[2], "coat", coat)
+        page.text(RIGHT, y + 38, "Markings")
+        for i, (marking, title) in enumerate(cat_art.MARKINGS.items()):
+            page.button(
+                RIGHT + i % 2 * 84,
+                y + 53 + i // 2 * 20,
+                title,
+                lambda marking=marking: self._change_cat(marking=marking),
+                width=80,
+                color=LEAF_LIGHT if look.marking == marking else SHADE,
+            )
+        page.text(RIGHT, y + 118, "Eyes")
+        for i, (eyes, color) in enumerate(cat_art.EYES.items()):
+            self._choice(page, RIGHT + i * 22, y + 133, color, "eyes", eyes)
+        page.text(RIGHT, y + 156, "Collar")
+        for i, (collar, color) in enumerate(cat_art.COLLARS.items()):
+            self._choice(page, RIGHT + i * 22, y + 171, color or PAPER, "collar", collar)
+
+    def _choice(self, page: Page, x: int, y: int, color: str, field: str, value: str) -> None:
+        chosen = getattr(self.draft.look, field) == value
+        page.swatch(x, y, color, chosen, lambda: self._change_cat(**{field: value}))
+
+    def _rename_cat(self) -> None:
+        self.typing = self.draft.name
+
+    def _adopt(self) -> None:
+        self._settle()
+        self.desktop.adopt(self.draft)
+
+    def _part(self) -> None:
+        self._settle()
+        self.draft = Cat(self.draft.name, self.draft.look)
+        self.desktop.say_goodbye()
+
+    def _call_cat(self) -> None:
+        self.desktop.cat_life.call(self.geometry().center())
+
     # Room
 
     def _room_page(self, page: Page) -> None:
@@ -396,8 +489,10 @@ class GardenBook(PixelWindow):
             chosen = self.desktop.settings.background == name
             page.box(x, y, 140, 62, LEAF if chosen else SHADE if hover else "#fdf6e3", EDGE)
             image = self._drawing(
-                ("scene", name),
-                lambda name=name: backdrop.draw(name, 402, 135, 112).scaled(134, 45),
+                ("scene", name, self.desktop.sky),
+                lambda name=name: backdrop.draw(name, 670, 225, 200, self.desktop.sky).scaled(
+                    134, 45
+                ),
             )
             page.painter.drawImage(x + 3, y + 3, image)
             page.centered(x, y + 48, 140, title, color="#ffffff" if chosen else INK)
@@ -459,6 +554,7 @@ ICONS = {
     "plants": "..#..#.. .##.###. .######. ...##... ...#.... .######. ..####..",
     "species": "..##.. .#..#. #....# #....# .#..#. ..###. .....#",
     "furniture": "#..... #..... #..... ###### #....# #....# #....#",
+    "cat": "#.....# ##...## ####### #.###.# ####### .#####. ..###..",
     "room": "####### #..#..# #..#..# ####### #..#..# #..#..# #######",
     "settings": ".#.#.#. .#.###. .#..#.. ###.#.. .#..#.# .#..### .#..#.#",
 }

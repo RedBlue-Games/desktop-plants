@@ -7,10 +7,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from desktop_plants.botany import Shoot
+from desktop_plants.cat_art import CatLook
 from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
 
-VERSION = 5
+VERSION = 6
 # Version 5 made furniture life-size. How far each corner moves so that feet stay on the floor
 # and the window sill stays where it was, in art pixels.
 GROWN = {"stand": (0, -26), "stool": (0, -24), "table": (0, -36), "window": (-12, -38)}
@@ -28,6 +29,12 @@ class Settings:
 
 
 @dataclass
+class Cat:
+    name: str
+    look: CatLook = field(default_factory=CatLook)
+
+
+@dataclass
 class SaveData:
     garden: Garden
     # A furniture id -> its top left corner, a plant or tool -> the point where it stands
@@ -35,6 +42,7 @@ class SaveData:
     furniture: list[Furniture] = field(default_factory=list)
     resting: dict[str, str] = field(default_factory=dict)  # plant or tool -> furniture id
     settings: Settings = field(default_factory=Settings)
+    cat: Cat | None = None
 
 
 def store(path: Path, data: SaveData) -> None:
@@ -60,6 +68,8 @@ def load(path: Path) -> SaveData | None:
             raw["version"] = 4
         if raw["version"] == 4:
             _from_version_4(raw)
+        if raw["version"] == 5:
+            _from_version_5(raw)
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]
@@ -73,6 +83,7 @@ def load(path: Path) -> SaveData | None:
             furniture,
             raw["resting"],
             Settings(**raw.get("settings", {})),
+            _cat(raw["cat"]) if raw.get("cat") else None,
         )
     except (ValueError, KeyError, TypeError):
         backup = path.with_name(f"{path.stem}.unreadable-{int(path.stat().st_mtime)}.json")
@@ -85,6 +96,10 @@ def _plant(raw: dict) -> Plant:
     raw["shoots"] = tuple(Shoot(**s) for s in raw.get("shoots", ()))
     raw["journal"] = [tuple(entry) for entry in raw.get("journal", ())]
     return Plant(**raw)
+
+
+def _cat(raw: dict) -> Cat:
+    return Cat(raw["name"], CatLook(**raw["look"]))
 
 
 def _from_version_1(raw: dict) -> None:
@@ -110,3 +125,13 @@ def _from_version_4(raw: dict) -> None:
                 x, y = positions[plant_id]
                 positions[plant_id] = [x, y + dy * size]
     raw["version"] = 5
+
+
+def _from_version_5(raw: dict) -> None:
+    """Windows became part of the rooms. Plants from one go to a sill of the room."""
+    gone = {f["id"] for f in raw["furniture"] if f["kind"] == "window"}
+    raw["furniture"] = [f for f in raw["furniture"] if f["id"] not in gone]
+    raw["resting"] = {k: "room" if f in gone else f for k, f in raw["resting"].items()}
+    for key in gone:
+        raw["positions"].pop(key, None)
+    raw["version"] = 6

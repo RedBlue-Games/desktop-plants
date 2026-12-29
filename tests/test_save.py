@@ -1,5 +1,6 @@
 from desktop_plants import save
-from desktop_plants.furniture import KINDS, Furniture
+from desktop_plants.cat_art import CatLook
+from desktop_plants.furniture import Furniture
 from desktop_plants.garden import Garden
 
 
@@ -61,6 +62,15 @@ def test_version_4_furniture_grows_from_the_floor_up(tmp_path):
         ' "resting": {"a": "t", "b": "w"}, "settings": {"size": 3}}'
     )
     data = save.load(path)
-    assert data.positions == {"t": [100, 392], "w": [14, -54], "a": [120, 392], "b": [90, 372]}
-    window = KINDS["window"]
-    assert data.positions["w"][1] + window.surfaces[0].y * 3 == data.positions["b"][1]
+    # Windows are part of the room since version 6; what stood on one moves to a sill
+    assert data.positions == {"t": [100, 392], "a": [120, 392], "b": [90, 372]}
+    assert data.resting == {"a": "t", "b": "room"}
+    assert [piece.kind for piece in data.furniture] == ["table"]
+
+
+def test_the_cat_is_saved(tmp_path):
+    path = tmp_path / "garden.json"
+    data = save.SaveData(Garden(simulated_until=1))
+    data.cat = save.Cat("Olive", CatLook("black", "socks", "gold", "none"))
+    save.store(path, data)
+    assert save.load(path).cat == data.cat
