@@ -29,8 +29,10 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 3. **Propagation (done):** pruning, cuttings in glasses, visible roots, potting, parent links.
 4. **Comfortable all day (done, needs playtesting):** size, lock, layer, start with Windows, Windows build.
 5. **Garden book (done):** family tree, journals, species notes. Pot colors.
-6. **Playtest fixes and balance.**
-7. **Content:** more species, more furniture, sound.
+6. **Furniture and own look (done):** shelves, tables, stands, hanging planter, a window that follows the time of day, game-styled menus.
+7. **More species and sound (next).**
+8. **Pacing and balance** from playtests, ongoing.
+9. **Public release** with a download.
 
 Later ideas: seasons, flowering, visitors, photo mode, sharing, terrariums, bonsai.
 

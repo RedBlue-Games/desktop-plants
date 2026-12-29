@@ -6,13 +6,11 @@ import time
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QDialog,
     QHBoxLayout,
     QTabWidget,
     QTextBrowser,
     QTreeWidget,
     QTreeWidgetItem,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -20,22 +18,22 @@ from desktop_plants import plant_art
 from desktop_plants.garden import Garden, Plant
 from desktop_plants.plant_art import Look
 from desktop_plants.species import Species, all_species
+from desktop_plants.theme import Dialog
 
 
 def date(timestamp: float) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(timestamp))
 
 
-class GardenBook(QDialog):
+class GardenBook(Dialog):
     def __init__(self, garden: Garden):
-        super().__init__()
+        super().__init__("Garden book")
         self.garden = garden
-        self.setWindowTitle("Garden book")
         self.resize(720, 480)
         tabs = QTabWidget()
         tabs.addTab(self._plants_page(), "My plants")
         tabs.addTab(self._species_page(), "Species")
-        QVBoxLayout(self).addWidget(tabs)
+        self.body.addWidget(tabs)
 
     def _page(self, title: str, show) -> tuple[QWidget, QTreeWidget, QTextBrowser]:
         page, tree, text = QWidget(), QTreeWidget(), QTextBrowser()

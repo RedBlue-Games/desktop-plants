@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QLockFile, QStandardPaths
 from PySide6.QtWidgets import QApplication
 
+from desktop_plants import theme
 from desktop_plants.desktop import Desktop
 
 
@@ -22,6 +23,7 @@ def main() -> None:
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Desktop Plants")
     app.setQuitOnLastWindowClosed(False)
+    theme.apply(app)
 
     location = QStandardPaths.StandardLocation.AppDataLocation
     data_dir = args.data_dir or Path(QStandardPaths.writableLocation(location))

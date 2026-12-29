@@ -1,4 +1,5 @@
 from desktop_plants import save
+from desktop_plants.furniture import Furniture
 from desktop_plants.garden import Garden
 
 
@@ -7,7 +8,9 @@ def test_round_trip(tmp_path):
     plant = garden.add("pothos_golden", now=100.0)
     plant.growth_days = 20
     garden.take_cutting(plant, *plant.cut_points()[0], now=200.0)
-    data = save.SaveData(garden, {plant.id: [10, 20]}, [plant.id], save.Settings(size=2))
+    shelf = Furniture("shelf", "walnut")
+    positions, resting = {plant.id: [10, 20]}, {plant.id: shelf.id}
+    data = save.SaveData(garden, positions, [shelf], resting, save.Settings(size=2))
     save.store(tmp_path / "garden.json", data)
     assert save.load(tmp_path / "garden.json") == data
 
@@ -18,7 +21,9 @@ def test_version_1_positions_become_foot_points(tmp_path):
         '{"version": 1, "garden": {"simulated_until": 1, "plants": []},'
         ' "positions": {"shelf": [5, 6], "a": [10, 20]}, "on_shelf": ["a"]}'
     )
-    assert save.load(path).positions == {"shelf": [5, 6], "a": [44, 113]}
+    data = save.load(path)
+    assert data.positions == {"shelf": [5, 6], "a": [44, 113]}
+    assert data.resting == {"a": data.furniture[0].id}
 
 
 def test_missing_save(tmp_path):

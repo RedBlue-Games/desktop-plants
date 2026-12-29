@@ -1,5 +1,6 @@
 """Everything on screen: one small transparent window per object, plus the tray icon."""
 
+import html
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -16,17 +17,18 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
 )
-from PySide6.QtWidgets import QInputDialog, QMenu, QMessageBox, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
-from desktop_plants import autostart, plant_art, save
+from desktop_plants import autostart, furniture, plant_art, save, theme
 from desktop_plants.book import GardenBook
+from desktop_plants.furniture import KINDS, WOODS, Furniture
 from desktop_plants.garden import Garden, Plant
 from desktop_plants.plant_art import Look
-from desktop_plants.species import PACKAGE, all_species
+from desktop_plants.species import all_species
 
 SIZES = {"Small": 2, "Medium": 3, "Large": 4}
-SHELF_WIDTH = 160  # art pixels
 POT_SPACING = 42  # art pixels between plants placed automatically
+POT_HALF = 20
 SNAP = 10  # art pixels
 MARKER = 7  # screen pixels, radius of a cut marker
 TICK_MS = 1000
@@ -51,21 +53,6 @@ def picture(plant: Plant, size: int, current: PlantPicture | None = None) -> Pla
     drawing = plant_art.draw(look)
     cuts = {key: QPoint(*spot) * size for key, spot in drawing.cuts.items()}
     return PlantPicture(look, enlarge(QPixmap.fromImage(drawing.image), size), cuts)
-
-
-def shelf_sprite(size: int) -> QPixmap:
-    """Widen the small shelf art by repeating its middle column."""
-    art = QPixmap(str(PACKAGE / "assets" / "furniture" / "shelf.png"))
-    half, height = art.width() // 2, art.height()
-    wide = QPixmap(SHELF_WIDTH, height)
-    wide.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(wide)
-    middle = QRect(half, 0, SHELF_WIDTH - 2 * half, height)
-    painter.drawPixmap(middle, art, QRect(half, 0, 1, height))
-    painter.drawPixmap(0, 0, art, 0, 0, half, height)
-    painter.drawPixmap(SHELF_WIDTH - half, 0, art, art.width() - half, 0, half, height)
-    painter.end()
-    return enlarge(wide, size)
 
 
 class DesktopItem(QWidget):
@@ -167,12 +154,13 @@ class Desktop(QObject):
         data = save.load(save_path)
         self.data = data or save.SaveData(Garden(simulated_until=time.time()))
         if data is None:
-            for species_id in all_species():
-                self.garden.add(species_id, time.time())
+            self._plant_starters()
         self.garden.advance(time.time(), speed)
         self.visible = True
         self.book: GardenBook | None = None
         self.items: dict[str, DesktopItem] = {}
+        self.furniture_items: dict[str, DesktopItem] = {}
+        self.sky = furniture.sky_at(time.localtime().tm_hour)
         self.pictures: dict[str, PlantPicture] = {}
         self._build_items()
 
@@ -212,10 +200,16 @@ class Desktop(QObject):
                 if item.markers:
                     item.set_markers(self._markers(plant))
 
+        sky = furniture.sky_at(time.localtime().tm_hour)
+        if sky != self.sky:
+            self.sky = sky
+            for piece in self.data.furniture:
+                self.furniture_items[piece.id].set_sprite(self._furniture_sprite(piece))
+
     def save(self) -> None:
         self.data.positions = {
             key: list(item.foot_position().toTuple())
-            for key, item in {"shelf": self.shelf, **self.items}.items()
+            for key, item in {**self.furniture_items, **self.items}.items()
         }
         save.store(self.save_path, self.data)
 
@@ -252,27 +246,43 @@ class Desktop(QObject):
         self.save()
 
     def rename(self, plant: Plant) -> None:
-        name, accepted = QInputDialog.getText(None, "Rename plant", "Name:", text=plant.name)
-        if accepted and name.strip():
-            plant.name = name.strip()
+        name = theme.ask_text("Rename plant", plant.name)
+        if name:
+            plant.name = name
             self.save()
 
     def remove(self, plant: Plant) -> None:
-        answer = QMessageBox.question(
-            None, "Remove plant", f"Remove {plant.name} for good? This cannot be undone."
-        )
-        if answer != QMessageBox.StandardButton.Yes:
+        question = f"Remove {plant.name} for good? This cannot be undone."
+        if not theme.confirm("Remove plant", question, "Remove"):
             return
         self.garden.plants.remove(plant)
-        if plant.id in self.data.on_shelf:
-            self.data.on_shelf.remove(plant.id)
+        self.data.resting.pop(plant.id, None)
         del self.pictures[plant.id]
         self._discard(self.items.pop(plant.id))
         self.save()
 
+    def add_furniture(self, kind: str) -> None:
+        piece = Furniture(kind)
+        self.data.furniture.append(piece)
+        self._show_furniture(piece)
+        self._stack()
+        self.save()
+
+    def set_wood(self, piece: Furniture, wood: str) -> None:
+        piece.wood = wood
+        self.furniture_items[piece.id].set_sprite(self._furniture_sprite(piece))
+        self.save()
+
+    def remove_furniture(self, piece: Furniture) -> None:
+        """Plants that stood on it stay where they are."""
+        self.data.furniture.remove(piece)
+        self.data.resting = {p: f for p, f in self.data.resting.items() if f != piece.id}
+        self._discard(self.furniture_items.pop(piece.id))
+        self.save()
+
     def set_visible(self, visible: bool) -> None:
         self.visible = visible
-        for item in [self.shelf, *self.items.values()]:
+        for item in self._all_items():
             item.setVisible(visible)
         self._stack()
 
@@ -281,23 +291,24 @@ class Desktop(QObject):
             self.settings.locked = locked
         if on_top is not None:
             self.settings.on_top = on_top
-        for item in [self.shelf, *self.items.values()]:
+        for item in self._all_items():
             item.set_behavior(self.settings.locked, self.settings.on_top)
         self.set_visible(self.visible)
         self.save()
 
     def set_size(self, size: int) -> None:
-        """Resize the garden, keeping plants at the same spots along the shelf."""
+        """Resize the garden, keeping plants at the same spots on their furniture."""
         self.save()
         old, positions = self.settings.size, self.data.positions
-        left, top = positions["shelf"]
-        for plant_id in self.data.on_shelf:
-            x = positions[plant_id][0]
-            positions[plant_id] = [left + (x - left) * size // old, top]
+        for plant_id, furniture_id in self.data.resting.items():
+            corner, foot = positions[furniture_id], positions[plant_id]
+            positions[plant_id] = [
+                c + round((f - c) / old * size) for c, f in zip(corner, foot, strict=True)
+            ]
         self.settings.size = size
-        for item in [self.shelf, *self.items.values()]:
+        for item in self._all_items():
             self._discard(item)
-        self.items, self.pictures = {}, {}
+        self.items, self.furniture_items, self.pictures = {}, {}, {}
         self._build_items()
         self.save()
 
@@ -308,16 +319,64 @@ class Desktop(QObject):
 
     # Placement
 
+    def _plant_starters(self) -> None:
+        """A new garden: a hanging Pothos, a Monstera on a stand, a Spider Plant on a shelf."""
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        size = self.settings.size
+        spots = {
+            "pothos_golden": ("hanger", -232, -220),
+            "monstera_deliciosa": ("stand", -165, -62),
+            "spider_plant": ("shelf", -105, -95),
+        }
+        for species_id, (kind, dx, dy) in spots.items():
+            plant, piece = self.garden.add(species_id, time.time()), Furniture(kind)
+            corner = QPoint(area.right() + dx * size, area.bottom() + dy * size)
+            surface = KINDS[kind].surfaces[0]
+            foot = corner + QPoint((surface.left + surface.right) // 2, surface.y) * size
+            self.data.furniture.append(piece)
+            self.data.resting[plant.id] = piece.id
+            self.data.positions[piece.id] = list(corner.toTuple())
+            self.data.positions[plant.id] = list(foot.toTuple())
+
+    def _all_items(self) -> list[DesktopItem]:
+        return [*self.furniture_items.values(), *self.items.values()]
+
     def _build_items(self) -> None:
-        sprite = shelf_sprite(self.settings.size)
-        self.shelf = DesktopItem(sprite, QPoint(0, 0), self._build_garden_menu)
-        self.shelf.on_move, self.shelf.on_drop = self._shelf_moved, self._shelf_dropped
-        self.shelf.set_behavior(self.settings.locked, self.settings.on_top)
-        self._place(self.shelf, "shelf", self._default_shelf_position())
-        self.shelf.setVisible(self.visible)
+        for piece in self.data.furniture:
+            self._show_furniture(piece)
         for plant in self.garden.plants:
             self._show_plant(plant)
         self._stack()
+
+    def _furniture_sprite(self, piece: Furniture) -> QPixmap:
+        image = furniture.draw(piece.kind, piece.wood, self.sky)
+        return enlarge(QPixmap.fromImage(image), self.settings.size)
+
+    def _show_furniture(self, piece: Furniture) -> None:
+        item = DesktopItem(
+            self._furniture_sprite(piece),
+            QPoint(0, 0),
+            lambda: self._build_furniture_menu(piece),
+        )
+        item.on_move = lambda delta: self._furniture_moved(piece.id, delta)
+        item.on_drop = self._furniture_dropped
+        item.set_behavior(self.settings.locked, self.settings.on_top)
+        self.furniture_items[piece.id] = item
+        self._place(item, piece.id, self._free_corner(item))
+        item.setVisible(self.visible)
+
+    def _free_corner(self, item: DesktopItem) -> QPoint:
+        """A spot for new furniture that covers no other furniture, if there is one."""
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        taken = [i.geometry() for i in self.furniture_items.values() if i is not item]
+        step = 20 * self.settings.size
+        for y in range(area.bottom() - item.height(), area.top(), -step):
+            for x in range(area.right() - item.width() - step, area.left(), -step):
+                corner = QPoint(x, y)
+                room = QRect(corner, item.size()).adjusted(-step, -step, step, 0)
+                if not any(room.intersects(other) for other in taken):
+                    return corner
+        return area.center()
 
     @staticmethod
     def _discard(item: DesktopItem) -> None:
@@ -325,12 +384,17 @@ class Desktop(QObject):
         item.deleteLater()
 
     def _stack(self) -> None:
-        """Vines hang in front of the shelf."""
+        """Plants stand in front of furniture, and furniture in front of windows."""
+        kinds = {piece.id: piece.kind for piece in self.data.furniture}
+        back_to_front = sorted(self.furniture_items, key=lambda i: kinds[i] != "window")
         if self.settings.on_top:
+            for key in back_to_front:
+                self.furniture_items[key].raise_()
             for item in self.items.values():
                 item.raise_()
         else:
-            self.shelf.lower()
+            for key in reversed(back_to_front):
+                self.furniture_items[key].lower()
 
     def _markers(self, plant: Plant) -> dict[tuple[str, int], QPoint]:
         cuts = self.pictures[plant.id].cuts
@@ -351,25 +415,42 @@ class Desktop(QObject):
             self._place_new(plant.id, item, near)
         item.setVisible(self.visible)
 
+    def _surfaces(self) -> list[tuple[str, int, int, int]]:
+        """Every (furniture id, left, right, y) on screen where pots can stand."""
+        size, found = self.settings.size, []
+        for piece in self.data.furniture:
+            corner = self.furniture_items[piece.id].pos()
+            for surface in KINDS[piece.kind].surfaces:
+                left, right = (corner.x() + x * size for x in (surface.left, surface.right))
+                found.append((piece.id, left, right, corner.y() + surface.y * size))
+        return found
+
     def _place_new(self, plant_id: str, item: DesktopItem, near: DesktopItem | None) -> None:
-        """Use the free shelf spot closest to `near`, else the first free spot beside the shelf."""
-        shelf, spacing = self.shelf.geometry(), POT_SPACING * self.settings.size
+        """Use the closest free spot on furniture, else stand beside `near` or the first plant."""
+        size = self.settings.size
         taken = [i.foot_position() for i in self.items.values() if i is not item]
 
-        def is_free(x: int) -> bool:
-            return all(p.y() != shelf.top() or abs(p.x() - x) >= spacing for p in taken)
+        def is_free(x: int, y: int) -> bool:
+            return all(
+                abs(p.y() - y) > SNAP * size or abs(p.x() - x) >= POT_SPACING * size for p in taken
+            )
 
-        margin = 20 * self.settings.size
-        spots = range(shelf.left() + margin, shelf.right() - margin, self.settings.size * 2)
-        free = [x for x in spots if is_free(x)]
+        free = [
+            (furniture_id, QPoint(x, y))
+            for furniture_id, left, right, y in self._surfaces()
+            for x in range(left + POT_HALF * size, right - POT_HALF * size + 1, size)
+            if is_free(x, y)
+        ]
         if free:
-            x = min(free, key=lambda x: abs(x - near.foot_position().x())) if near else free[0]
-            self.data.on_shelf.append(plant_id)
+            start = near.foot_position() if near else free[0][1]
+            furniture_id, spot = min(free, key=lambda f: (f[1] - start).manhattanLength())
+            self.data.resting[plant_id] = furniture_id
         else:
-            x = shelf.left() - spacing
-            while not is_free(x) and x > 0:
-                x -= spacing
-        item.stand_at(QPoint(x, shelf.top()))
+            area = QGuiApplication.primaryScreen().availableGeometry()
+            spot = near.foot_position() if near else QPoint(area.right() - 200, area.bottom())
+            while not is_free(spot.x(), spot.y()) and spot.x() > area.left():
+                spot.setX(spot.x() - POT_SPACING * size)
+        item.stand_at(spot)
 
     def _place(self, item: DesktopItem, key: str, default: QPoint) -> None:
         """Restore a saved position unless its monitor is gone."""
@@ -379,29 +460,29 @@ class Desktop(QObject):
             spot.moveCenter(QGuiApplication.primaryScreen().availableGeometry().center())
         item.move(spot.topLeft())
 
-    def _default_shelf_position(self) -> QPoint:
-        area = QGuiApplication.primaryScreen().availableGeometry()
-        return QPoint(area.right() - self.shelf.width() - 80, area.bottom() - 200)
+    def _furniture_moved(self, furniture_id: str, delta: QPoint) -> None:
+        for plant_id, resting_on in self.data.resting.items():
+            if resting_on == furniture_id:
+                self.items[plant_id].move(self.items[plant_id].pos() + delta)
 
-    def _shelf_moved(self, delta: QPoint) -> None:
-        for plant_id in self.data.on_shelf:
-            self.items[plant_id].move(self.items[plant_id].pos() + delta)
-
-    def _shelf_dropped(self) -> None:
+    def _furniture_dropped(self) -> None:
         self._stack()
         self.save()
 
     def _plant_dropped(self, plant_id: str) -> None:
-        item, shelf = self.items[plant_id], self.shelf.geometry()
+        item = self.items[plant_id]
         foot = item.foot_position()
-        above_shelf = shelf.left() <= foot.x() <= shelf.right()
-        resting = above_shelf and abs(foot.y() - shelf.top()) <= SNAP * self.settings.size
-        if resting:
-            item.stand_at(QPoint(foot.x(), shelf.top()))
-        if resting and plant_id not in self.data.on_shelf:
-            self.data.on_shelf.append(plant_id)
-        elif not resting and plant_id in self.data.on_shelf:
-            self.data.on_shelf.remove(plant_id)
+        reach = SNAP * self.settings.size
+        below = [
+            (abs(foot.y() - y), furniture_id, y)
+            for furniture_id, left, right, y in self._surfaces()
+            if left <= foot.x() <= right and abs(foot.y() - y) <= reach
+        ]
+        if below:
+            _, self.data.resting[plant_id], y = min(below)
+            item.stand_at(QPoint(foot.x(), y))
+        else:
+            self.data.resting.pop(plant_id, None)
         self.save()
 
     # Menus
@@ -413,14 +494,14 @@ class Desktop(QObject):
         return QIcon(QPixmap.fromImage(plant_art.draw(Look(species.habit, sample.shoots, 9)).image))
 
     def _build_plant_menu(self, plant: Plant) -> QMenu:
-        menu = QMenu()
+        menu = theme.Menu()
         species = plant.species
-        named = plant.name != species.name
-        title = f"{plant.name} · {species.name}" if named else species.name
-        menu.addAction(f"{title} · {species.scientific_name}").setEnabled(False)
-        water = "Glass" if plant.in_glass else "Soil water"
-        details = f"{plant.status} · {water} {plant.moisture:.0%} · {plant.leaves} leaves"
-        menu.addAction(details).setEnabled(False)
+        kind = f"{species.name}<br>" if plant.name != species.name else ""
+        menu.add_header(
+            f"<b>{html.escape(plant.name)}</b><br>{kind}<i>{species.scientific_name}</i>"
+            f"<br>{plant.status}, {plant.leaves} leaves",
+            [("Water", plant.moisture, theme.WATER), ("Health", plant.health, theme.LEAF)],
+        )
         menu.addSeparator()
         refill = "Refill water" if plant.in_glass else "Water"
         menu.addAction(refill, lambda: self.water(plant))
@@ -431,7 +512,7 @@ class Desktop(QObject):
             text = "Cut a plantlet…" if species.habit == "spider" else "Prune and take cutting…"
             prune = menu.addAction(text, lambda: self.start_pruning(plant))
             prune.setEnabled(bool(self._markers(plant)))
-            pots = menu.addMenu("Pot")
+            pots = menu.submenu("Pot")
             for pot in plant_art.POTS:
                 action = pots.addAction(pot.capitalize(), lambda pot=pot: self.set_pot(plant, pot))
                 action.setCheckable(True)
@@ -439,15 +520,40 @@ class Desktop(QObject):
         menu.addSeparator()
         menu.addAction("Rename…", lambda: self.rename(plant))
         menu.addAction("Remove…", lambda: self.remove(plant))
+        menu.addSeparator()
+        self._fill_garden_menu(menu.submenu("Garden"))
+        return menu
+
+    def _build_furniture_menu(self, piece: Furniture) -> QMenu:
+        menu = theme.Menu()
+        menu.add_header(f"<b>{KINDS[piece.kind].name}</b>")
+        menu.addSeparator()
+        woods = menu.submenu("Color")
+        for wood in WOODS:
+            action = woods.addAction(
+                wood.capitalize(), lambda wood=wood: self.set_wood(piece, wood)
+            )
+            action.setCheckable(True)
+            action.setChecked(piece.wood == wood)
+        menu.addAction("Remove", lambda: self.remove_furniture(piece))
+        menu.addSeparator()
+        self._fill_garden_menu(menu.submenu("Garden"))
         return menu
 
     def _build_garden_menu(self) -> QMenu:
-        menu = QMenu()
+        menu = theme.Menu()
+        self._fill_garden_menu(menu)
+        return menu
+
+    def _fill_garden_menu(self, menu: theme.Menu) -> None:
         menu.addAction("Garden book", self.open_book)
-        add = menu.addMenu("Add plant")
+        add = menu.submenu("Add plant")
         for species in all_species().values():
-            title = f"{species.name} · {species.scientific_name}"
+            title = f"{species.name} ({species.scientific_name})"
             add.addAction(title, lambda sid=species.id: self.add_plant(sid))
+        add = menu.submenu("Add furniture")
+        for kind, shape in KINDS.items():
+            add.addAction(shape.name, lambda kind=kind: self.add_furniture(kind))
         menu.addSeparator()
         shown = self._toggle(menu, "Show garden", self.set_visible)
         locked = self._toggle(
@@ -456,7 +562,7 @@ class Desktop(QObject):
         on_top = self._toggle(
             menu, "Keep above other windows", lambda on: self.set_behavior(on_top=on)
         )
-        sizes, group = menu.addMenu("Size"), QActionGroup(menu)
+        sizes, group = menu.submenu("Size"), QActionGroup(menu)
         for name, size in SIZES.items():
             action = sizes.addAction(name, lambda size=size: self.set_size(size))
             action.setCheckable(True)
@@ -478,7 +584,6 @@ class Desktop(QObject):
                 startup.setChecked(autostart.is_enabled())
 
         menu.aboutToShow.connect(refresh)
-        return menu
 
     @staticmethod
     def _toggle(menu: QMenu, text: str, act: Callable[[bool], None]) -> QAction:

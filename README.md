@@ -19,10 +19,11 @@ python dev.py setup
 python dev.py run
 ```
 
-- **Drag** a plant or the shelf to move it. Plants dropped near the shelf snap onto it.
+- **Drag** plants and furniture to move them. A plant dropped near a surface snaps onto it and moves along with that furniture.
 - **Right-click** a plant to water it, prune it, change its pot, rename or remove it.
 - **Take a cutting:** choose "Prune and take cutting", then click one of the round markers. Click anywhere else on the plant to cancel. The piece goes into a glass of water. Once its roots have grown, right-click it and choose "Move to a pot".
-- **Right-click the shelf or the tray icon** for the garden book, new plants, size, lock, start with Windows and quit.
+- **Right-click furniture** to change its color or remove it.
+- **Open the Garden menu** from any plant or piece of furniture, or right-click the tray icon, for the garden book, new plants and furniture, size, lock, start with Windows and quit.
 
 ## Develop
 
@@ -38,7 +39,9 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/botany.py`: how each species builds shoots and leaves, and what a cut does
 - `src/desktop_plants/garden.py`: the simulation of water, health, growth and rooting, with no window code
 - `src/desktop_plants/plant_art.py`: draws plants leaf by leaf. Preview with `tools/preview_art.py`
+- `src/desktop_plants/furniture.py`: furniture drawings and the surfaces plants stand on
 - `src/desktop_plants/desktop.py`: windows, dragging, menus and tray
+- `src/desktop_plants/theme.py`: the look of menus and dialogs
 - `src/desktop_plants/book.py`: the garden book
 - `src/desktop_plants/save.py`: the save file
 - `src/desktop_plants/data/species.json`: species and their care values

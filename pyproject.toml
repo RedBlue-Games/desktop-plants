@@ -23,7 +23,7 @@ desktop-plants = "desktop_plants.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-desktop_plants = ["data/*.json", "assets/**/*.png"]
+desktop_plants = ["data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
