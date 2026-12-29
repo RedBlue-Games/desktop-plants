@@ -33,8 +33,6 @@ python dev.py run
 
 Rooms replace your Windows wallpaper while the game is open. You get your own back when you leave. A slideshow has to be turned on again in Windows settings.
 
-Try other colors with `python dev.py fast --palette aap` (or `resurrect`, `lospec500`, `apollo`).
-
 ## Develop
 
 | Command | What it does |

@@ -44,6 +44,6 @@ Later ideas: seasons, flowering, visitors, photo mode, sharing, terrariums, bons
 Larger pixel art with individually recognizable stems and leaves, so pruning can target them. Integer scaling only.
 
 - **One scale:** 2 art pixels are 1 cm. Measure the real object before drawing it.
-- **One palette:** `palette.py` maps every color to the nearest palette color. Never paint around it. Only contact shadows are see-through.
+- **One palette:** [Apollo](https://lospec.com/palette-list/apollo) by AdamCYounis. `palette.py` maps every color to the nearest palette color. Never paint around it. Only contact shadows are see-through.
 - **Plants stand out:** rooms use pale, low-contrast colors and no saturated greens. Everything is seen straight from the front and lit from the upper left.
 - **Nothing floats in a room:** pots, tools and standing furniture drop to the floor. On the player's own wallpaper, things stay where they are put.

@@ -49,7 +49,7 @@ def test_a_palm_with_one_growing_point_cannot_be_cut():
 
 @pytest.mark.parametrize("shape", SHAPES)
 def test_every_pot_is_different_and_drawn_in_palette_colors(shape):
-    allowed = {f"#{c}" for c in palette.PALETTES["apollo"].split()}
+    allowed = {f"#{c}" for c in palette.COLORS}
     shoots = botany.starter_shoots("fiddle", "a")
     images = [draw(Look("fiddle", shoots, 9, shape=shape, pot=pot)).image for pot in POTS]
     assert len({bytes(i.constBits()) for i in images}) == len(POTS)
