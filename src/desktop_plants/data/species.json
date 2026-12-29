@@ -8,7 +8,7 @@
     "dry_below": 0.20,
     "soggy_above": 0.90,
     "stage_days": [1, 4, 9, 18],
-    "sprites": "placeholder"
+    "drawer": "pothos"
   },
   {
     "id": "monstera_deliciosa",

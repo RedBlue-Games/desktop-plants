@@ -2,7 +2,7 @@
 
 A cozy garden of houseplants that lives on your desktop and grows in real time. Water your plants, arrange them on a shelf, and leave them alone when you're busy: they wilt if forgotten, but never die.
 
-**Status:** early development. The plants currently share placeholder art.
+**Status:** early development. The Pothos has its real look; the other species still use placeholder art.
 
 ## Run it
 
@@ -29,8 +29,9 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 
 - `src/desktop_plants/garden.py`: the simulation, with no window code
 - `src/desktop_plants/desktop.py`: windows, dragging, menus and tray
+- `src/desktop_plants/plant_art.py`: draws plants leaf by leaf, see [docs/botany.md](docs/botany.md)
 - `src/desktop_plants/save.py`: the save file
-- `src/desktop_plants/data/species.json`: species. Adding one needs no code, only sprites in `assets/plants/`
+- `src/desktop_plants/data/species.json`: species. Adding one needs no code, only sprites in `assets/plants/` or a drawer in `plant_art.py`
 - `prototype/`: the original prototype, kept for reference
 
 See [docs/design.md](docs/design.md) for the design and roadmap.

@@ -18,7 +18,8 @@ class Species:
     dry_below: float  # soil moisture under this stresses the plant
     soggy_above: float  # soil moisture over this slows growth
     stage_days: tuple[float, ...]  # growth days at which stages 1, 2, ... begin
-    sprites: str  # folder in assets/plants
+    sprites: str = "placeholder"  # folder in assets/plants
+    drawer: str | None = None  # drawn by plant_art.py instead of sprites
 
     def stage(self, growth_days: float) -> int:
         return sum(growth_days >= start for start in self.stage_days)

@@ -8,14 +8,14 @@ from pathlib import Path
 
 from desktop_plants.garden import Garden, Plant
 
-VERSION = 1
+VERSION = 2
 log = logging.getLogger(__name__)
 
 
 @dataclass
 class SaveData:
     garden: Garden
-    # Window positions: "shelf" or a plant id -> [x, y]
+    # "shelf" -> its top left corner, a plant id -> the point where its pot stands
     positions: dict[str, list[int]] = field(default_factory=dict)
     on_shelf: list[str] = field(default_factory=list)
 
@@ -33,6 +33,8 @@ def load(path: Path) -> SaveData | None:
         return None
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
+        if raw["version"] == 1:
+            _from_version_1(raw)
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]
@@ -47,3 +49,11 @@ def load(path: Path) -> SaveData | None:
         os.replace(path, backup)
         log.exception("Could not read the save; kept it as %s", backup)
         return None
+
+
+def _from_version_1(raw: dict) -> None:
+    """Version 1 stored the top left corner of plants, which were all 69 x 93 pixels."""
+    for key, (x, y) in raw["positions"].items():
+        if key != "shelf":
+            raw["positions"][key] = [x + 34, y + 93]
+    raw["version"] = 2

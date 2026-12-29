@@ -10,6 +10,15 @@ def test_round_trip(tmp_path):
     assert save.load(tmp_path / "garden.json") == data
 
 
+def test_version_1_positions_become_foot_points(tmp_path):
+    path = tmp_path / "garden.json"
+    path.write_text(
+        '{"version": 1, "garden": {"simulated_until": 1, "plants": []},'
+        ' "positions": {"shelf": [5, 6], "a": [10, 20]}, "on_shelf": ["a"]}'
+    )
+    assert save.load(path).positions == {"shelf": [5, 6], "a": [44, 113]}
+
+
 def test_missing_save(tmp_path):
     assert save.load(tmp_path / "garden.json") is None
 
