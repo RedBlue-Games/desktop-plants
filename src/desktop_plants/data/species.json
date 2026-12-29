@@ -1,0 +1,35 @@
+[
+  {
+    "id": "pothos_golden",
+    "name": "Golden Pothos",
+    "scientific_name": "Epipremnum aureum",
+    "growth_rate": 1.0,
+    "water_use_per_day": 0.10,
+    "dry_below": 0.20,
+    "soggy_above": 0.90,
+    "stage_days": [1, 4, 9, 18],
+    "sprites": "placeholder"
+  },
+  {
+    "id": "monstera_deliciosa",
+    "name": "Monstera",
+    "scientific_name": "Monstera deliciosa",
+    "growth_rate": 0.65,
+    "water_use_per_day": 0.09,
+    "dry_below": 0.25,
+    "soggy_above": 0.85,
+    "stage_days": [1, 4, 9, 18],
+    "sprites": "placeholder"
+  },
+  {
+    "id": "spider_plant",
+    "name": "Spider Plant",
+    "scientific_name": "Chlorophytum comosum",
+    "growth_rate": 1.2,
+    "water_use_per_day": 0.11,
+    "dry_below": 0.20,
+    "soggy_above": 0.90,
+    "stage_days": [1, 4, 9, 18],
+    "sprites": "placeholder"
+  }
+]
