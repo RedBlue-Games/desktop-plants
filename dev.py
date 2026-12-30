@@ -14,6 +14,7 @@ HELP = """usage: python dev.py <command>
   setup   create .venv and install everything
   run     start the game with a separate dev save (.dev-data)
   fast    same, but one real second is one game hour
+  debug   everything unlocked, with a debug page in the book (.dev-data/debug)
   check   lint, formatting and tests (what CI runs)
   format  fix lint and formatting automatically
   build   make a standalone Windows app in dist/
@@ -40,6 +41,8 @@ def main() -> None:
         py(*game, *extra)
     elif command == "fast":
         py(*game, "--speed", "3600", *extra)
+    elif command == "debug":
+        py(*game, "--debug", *extra)
     elif command == "check":
         py("-m", "ruff", "check", ".")
         py("-m", "ruff", "format", "--check", ".")

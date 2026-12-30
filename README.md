@@ -46,6 +46,7 @@ Rooms have their own windows, with sills for plants, and the light follows the t
 | Command | What it does |
 | --- | --- |
 | `python dev.py fast` | Run with one real second as one game hour |
+| `python dev.py debug` | Try out everything: all unlocked, and a debug page in the book for time, light, points and the cat |
 | `python dev.py check` | Lint, formatting and tests, as in CI |
 | `python dev.py format` | Fix lint and formatting |
 | `python dev.py build` | Make a standalone Windows app in `dist/` |
@@ -71,6 +72,7 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/outside.py`: what is seen through the windows
 - `src/desktop_plants/theme.py`: the tray menu
 - `src/desktop_plants/book.py`: the garden book
+- `src/desktop_plants/debug.py`: the debug page's shortcuts
 - `src/desktop_plants/sounds.py`: short synthesized sounds
 - `src/desktop_plants/save.py`: the save file
 - `src/desktop_plants/data/species.json`: species and their care values

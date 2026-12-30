@@ -31,6 +31,7 @@ from desktop_plants import (
 )
 from desktop_plants.book import GardenBook
 from desktop_plants.cat_life import CAT, HALF, CatLife
+from desktop_plants.debug import Debug
 from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
 from desktop_plants.pixelui import Bubble
@@ -178,8 +179,9 @@ class DesktopItem(QWidget):
 class Desktop(QObject):
     """Connects the garden to its windows and keeps both saved."""
 
-    def __init__(self, save_path: Path, speed: float = 1.0):
+    def __init__(self, save_path: Path, speed: float = 1.0, debug: bool = False):
         super().__init__()
+        self.debug = Debug(self) if debug else None
         self.save_path, self.speed = save_path, speed
         data = save.load(save_path)
         self.data = data or save.SaveData(Garden(simulated_until=time.time()))
@@ -203,7 +205,7 @@ class Desktop(QObject):
         self.bench: PottingBench | None = None
         self.cat_item: DesktopItem | None = None
         self.cat_life: CatLife | None = None
-        self.sky = backdrop.sky_at(time.localtime().tm_hour)
+        self.sky = self._sky_now()
         self.pictures: dict[str, PlantPicture] = {}
         self._build_items()
         self.book = GardenBook(self)
@@ -250,7 +252,13 @@ class Desktop(QObject):
 
     # Simulation -> screen
 
+    def _sky_now(self) -> str:
+        chosen = self.debug.light if self.debug else None
+        return chosen or backdrop.sky_at(time.localtime().tm_hour)
+
     def tick(self) -> None:
+        if self.debug:
+            self.debug.refill()
         self.garden.advance(time.time(), self.speed)
         for plant in self.garden.plants:
             current = self.pictures[plant.id]
@@ -259,7 +267,7 @@ class Desktop(QObject):
                 self.pictures[plant.id] = latest
                 self.items[plant.id].set_sprite(latest.sprite)
 
-        sky = backdrop.sky_at(time.localtime().tm_hour)
+        sky = self._sky_now()
         if sky != self.sky:
             self.sky = sky
             for piece in self.data.furniture:
@@ -449,6 +457,8 @@ class Desktop(QObject):
         self.save()
         old, positions = self.settings.size, self.data.positions
         for plant_id, furniture_id in self.data.resting.items():
+            if furniture_id == ROOM:
+                continue  # the room moves these to its new sills
             corner, foot = positions[furniture_id], positions[plant_id]
             positions[plant_id] = [
                 c + round((f - c) / old * size) for c, f in zip(corner, foot, strict=True)

@@ -15,6 +15,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="desktop-plants")
     parser.add_argument("--data-dir", type=Path, help="where to keep the save and log")
     parser.add_argument("--speed", type=float, default=1.0, help="simulation speed (1 = real time)")
+    parser.add_argument(
+        "--debug", action="store_true", help="a separate garden with everything unlocked"
+    )
     args = parser.parse_args()
     if args.speed <= 0:
         parser.error("--speed must be above 0")
@@ -25,6 +28,8 @@ def main() -> None:
 
     location = QStandardPaths.StandardLocation.AppDataLocation
     data_dir = args.data_dir or Path(QStandardPaths.writableLocation(location))
+    if args.debug:
+        data_dir /= "debug"  # never the real garden
     data_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         filename=data_dir / "desktop-plants.log",
@@ -36,7 +41,11 @@ def main() -> None:
     if not lock.tryLock(100):
         sys.exit("Desktop Plants is already running.")
 
-    desktop = Desktop(data_dir / "garden.json", args.speed)
+    save_path = data_dir / "garden.json"
+    is_new = not save_path.exists()
+    desktop = Desktop(save_path, args.speed, args.debug)
     desktop.enter()
+    if desktop.debug and is_new:
+        desktop.debug.start()
     app.aboutToQuit.connect(desktop.leave)
     sys.exit(app.exec())

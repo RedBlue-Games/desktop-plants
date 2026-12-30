@@ -351,6 +351,20 @@ class CatLife(QObject):
                 speed *= 0.925
                 yield Pose("crouch", 0, "wide", gaze=1), 30
 
+    def act(self, action: str) -> Script:
+        """One activity on request, for the debug page."""
+        if action in ("groom", "sit", "nap", "loaf"):
+            yield from self._get_down()
+        yield from {
+            "sit": lambda: self._sit(15),
+            "loaf": self._loaf,
+            "nap": self._nap,
+            "groom": self._groom,
+            "climb": self._climb,
+            "ball": self._chase_ball,
+            "scratch": self._use_scratcher,
+        }[action]()
+
     def _live(self) -> Script:
         """Choose something to do, forever. Real cats rest most of the day, so does this one."""
         while True:

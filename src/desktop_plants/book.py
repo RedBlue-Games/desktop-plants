@@ -9,6 +9,7 @@ from PySide6.QtGui import QFontMetrics, QGuiApplication, QImage
 
 from desktop_plants import autostart, backdrop, cat_art, furniture, plant_art, progress
 from desktop_plants.botany import HABITS
+from desktop_plants.debug import LIGHTS, SKIPS, SPEEDS
 from desktop_plants.furniture import KINDS
 from desktop_plants.garden import Plant
 from desktop_plants.pixelui import (
@@ -44,6 +45,7 @@ TABS = [
     ("progress", "Points", "#de9e41"),
     ("settings", "Settings", "#74658f"),
 ]
+DEBUG_TAB = ("debug", "Debug", "#6b4128")
 SIZES = {"Small": 2, "Medium": 3, "Large": 4}
 MAX_NAME = 28
 
@@ -61,6 +63,8 @@ class GardenBook(PixelWindow):
         super().__init__(WIDTH, HEIGHT)
         self.desktop = desktop
         self.setWindowTitle("Garden book")
+        self.tabs = [*TABS, DEBUG_TAB] if desktop.debug else TABS
+        self.tab_top, self.tab_gap = (8, 30) if desktop.debug else (14, 33)
         self.tab = "plants"
         self.plant_id = self.piece_id = None
         self.species_id = next(iter(all_species()))
@@ -133,10 +137,11 @@ class GardenBook(PixelWindow):
     def compose(self, page: Page) -> None:
         self._cover(page)
         getattr(self, f"_{self.tab}_page")(page)
-        for i, (_, name, color) in enumerate(TABS):  # name the bookmark under the pointer
-            if self.pointer.x() >= 392 and 14 + i * 33 <= self.pointer.y() < 44 + i * 33:
-                page.box(326, 20 + i * 33, 62, 17, color)
-                page.centered(326, 21 + i * 33, 62, name, color="#ffffff")
+        for i, (_, name, color) in enumerate(self.tabs):  # name the bookmark under the pointer
+            y = self.tab_top + i * self.tab_gap
+            if self.pointer.x() >= 392 and y <= self.pointer.y() < y + 30:
+                page.box(326, y + 6, 62, 17, color)
+                page.centered(326, y + 7, 62, name, color="#ffffff")
         if self.turning > 0:
             width = round((PAGE + 18) * self.turning / 5)
             page.hits.clear()
@@ -145,9 +150,9 @@ class GardenBook(PixelWindow):
             page.fill(RIGHT - 8 + width, TOP - 10, 2, HEIGHT - 20, EDGE)
 
     def _cover(self, page: Page) -> None:
-        for i, (tab, _, color) in enumerate(TABS):
+        for i, (tab, _, color) in enumerate(self.tabs):
             chosen = tab == self.tab
-            y = 14 + i * 33
+            y = self.tab_top + i * self.tab_gap
             hover = page.click(394, y, 28, 30, lambda tab=tab: self.go(tab))
             out = 418 if chosen else 415 if hover else 412
             page.box(386, y, out - 386, 30, color)
@@ -739,8 +744,54 @@ class GardenBook(PixelWindow):
         ):
             y = page.paragraph(RIGHT, y, PAGE, words) + 4
 
+    # Debug, see debug.py
+
+    def _debug_page(self, page: Page) -> None:
+        desktop, tools = self.desktop, self.desktop.debug
+        self._title(page, LEFT, "Debug: time")
+        y = self._row(page, LEFT, TOP + 18, "Speed", SPEEDS, tools.set_speed, desktop.speed)
+        y = self._row(page, LEFT, y, "Skip ahead", SKIPS, tools.skip)
+        y = self._row(page, LEFT, y, "Light", LIGHTS, tools.set_light, tools.light)
+        plants = {"Water all": tools.water_all, "Dry out all": tools.dry_all}
+        plants |= {"Root all cuttings": tools.root_cuttings, "One of each": tools.one_of_each}
+        y = self._row(page, LEFT, y, "Plants", plants, lambda act: act())
+
+        def switch() -> None:
+            tools.keep_watered = not tools.keep_watered
+
+        page.check(LEFT, y, "Keep plants watered", tools.keep_watered, switch)
+
+        self._title(page, RIGHT, "Debug: points and cat")
+        points = int(desktop.garden.collection.points)
+        amounts = {str(n): lambda n=n: tools.set_points(n) for n in (0, 5, 999)}
+        amounts["+10"] = lambda: tools.add_points(10)
+        y = self._row(page, RIGHT, TOP + 18, f"Points: {points}", amounts, lambda act: act())
+        locks = {"Unlock all": tools.unlock_all, "Start from zero": tools.lock_all}
+        y = self._row(page, RIGHT, y, "Species and rooms", locks, lambda act: act())
+        if desktop.data.cat:
+            names = ("Sit", "Loaf", "Nap", "Groom", "Climb", "Ball", "Scratch")
+            acts = {name: name.lower() for name in names}
+            self._row(page, RIGHT, y, f"{desktop.data.cat.name} should", acts, tools.cat)
+        else:
+            page.text(RIGHT, y, "Bring home a cat to direct it.", FADED)
+
+    def _row(self, page: Page, x: int, y: int, title: str, choices: dict, act, now=...) -> int:
+        """A title with a button for each choice. Returns where the next row starts."""
+        page.text(x, y, title, bold=True)
+        left, y = x, y + 15
+        for words, value in choices.items():
+            wide = QFontMetrics(font()).horizontalAdvance(words) + 12
+            if left + wide > x + PAGE:
+                left, y = x, y + 20
+            color = LEAF_LIGHT if value == now else SHADE
+            left = 3 + page.button(
+                left, y, words, lambda value=value: act(value), width=wide, color=color
+            )
+        return y + 24
+
 
 ICONS = {
+    "debug": ".#...#. ..###.. ####### ..###.. ####### ..###.. .#...#.",
     "progress": "...#... ...#... ####### .#####. ..###.. .##.##. .#...#.",
     "plants": "..#..#.. .##.###. .######. ...##... ...#.... .######. ..####..",
     "species": "..##.. .#..#. #....# #....# .#..#. ..###. .....#",
