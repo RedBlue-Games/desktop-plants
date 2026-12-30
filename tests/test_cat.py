@@ -55,6 +55,17 @@ def test_a_long_life_stays_on_screen_and_on_something(home):
     assert len(perches) >= 3
 
 
+def test_it_moves_from_pose_to_pose_in_small_steps(home):
+    life = home.cat_life
+    life.show_pose(Pose("sit"))
+    shown = life._blend(Pose("sleep"), 500)
+    assert [p.step for p, _ in shown] == [1, 2, 3, 4, 5, 0]
+    joints = [cat_art.rig(Pose("sit")), *(cat_art.rig(p) for p, _ in shown)]
+    heads = [r.head[1] for r in joints]
+    assert heads == sorted(heads)
+    assert max(b - a for a, b in zip(heads, heads[1:], strict=False)) < 14
+
+
 def test_putting_away_its_perch_brings_the_cat_down(home):
     life = home.cat_life
     key, spot, sink = next(p for p in life._perches() if p[1].y() < life._floor() - 100)
@@ -72,7 +83,6 @@ def test_petting_makes_it_happy(home):
     home.cat_life.pet()
     home.cat_life.stop()
     assert home.cat_life.pose.eyes == "happy"
-    assert home.cat_life.hearts is not None
 
 
 def test_moving_furniture_carries_the_cat(home):

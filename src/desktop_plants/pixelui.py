@@ -29,7 +29,7 @@ _fitted: dict[tuple[int, int, int], QImage] = {}  # pictures already cropped and
 
 
 def halved(image: QImage) -> QImage:
-    """Half the size, keeping the darkest pixel of each four so that thin lines survive."""
+    """Half the size, keeping a middle tone of each four pixels."""
     small = QImage(image.width() // 2, image.height() // 2, QImage.Format.Format_ARGB32)
     small.fill(0)
     for y in range(small.height()):
@@ -37,7 +37,8 @@ def halved(image: QImage) -> QImage:
             four = [image.pixelColor(2 * x + i % 2, 2 * y + i // 2) for i in range(4)]
             solid = [color for color in four if color.alpha() == 255]
             if solid:
-                small.setPixelColor(x, y, min(solid, key=lambda color: color.lightness()))
+                solid.sort(key=lambda color: color.lightness())
+                small.setPixelColor(x, y, solid[len(solid) // 2])
     return small
 
 

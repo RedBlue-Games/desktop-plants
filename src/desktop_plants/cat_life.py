@@ -6,24 +6,40 @@ Nothing here can go wrong for the player: the cat needs no care and never harms 
 import math
 import random
 from collections.abc import Iterator
+from dataclasses import replace
+from functools import lru_cache
 from itertools import chain
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer
 from PySide6.QtGui import QCursor, QImage, QPainter, QPixmap
 
-from desktop_plants import cat_art, tools
+from desktop_plants import cat_art
 from desktop_plants.cat_art import Pose
 from desktop_plants.furniture import KINDS
-from desktop_plants.plant_art import Frame
 
 CAT = "cat"  # its key among the things that stand somewhere
 HALF = 26  # art pixels it needs on each side to sit down
-STRIDE = 3.6  # art pixels per walking frame, so that paws don't slide
-WALK_MS, JUMP_MS = 75, 36
+# Art pixels per walking frame, so that paws don't slide
+STRIDE = 2 * cat_art.REACHES / cat_art.STANCE / cat_art.FRAMES["walk"]
+WALK_MS, JUMP_MS, TWEEN_MS = 33, 22, 30
 HIGHEST_JUMP, LONGEST_JUMP = 235, 230  # about 1.2 m, well within a real cat's reach
-BODY = Frame(cat_art.WIDTH, cat_art.HEIGHT, cat_art.FOOT[1] - 60, 0, 60)
 
 Script = Iterator[tuple[Pose, int]]
+
+
+@lru_cache(maxsize=120)
+def _sprite(look: cat_art.CatLook, pose: Pose, facing: int, sink: int, size: int) -> QPixmap:
+    image = cat_art.draw(look, pose)
+    if facing < 0:
+        image = image.flipped(Qt.Orientation.Horizontal)
+    if sink:  # the front of a bed or box hides its lower part
+        sunk = QImage(image.size(), QImage.Format.Format_ARGB32)
+        sunk.fill(0)
+        painter = QPainter(sunk)
+        painter.drawImage(0, 0, image, 0, 0, image.width(), cat_art.FOOT[1] - sink)
+        painter.end()
+        image = sunk
+    return QPixmap.fromImage(image.scaled(image.size() * size))
 
 
 class CatLife(QObject):
@@ -33,7 +49,7 @@ class CatLife(QObject):
         self.rng = random.Random()
         self.facing, self.sink = 1, 0
         self.pose = Pose("sit")
-        self.hearts: tools.Effect | None = None
+        self.queue: list[tuple[Pose, int]] = []
         self.timer = QTimer(self, singleShot=True)
         self.timer.timeout.connect(self.step)
         item.on_press = self._pressed
@@ -62,29 +78,31 @@ class CatLife(QObject):
         self.timer.stop()
 
     def step(self) -> None:
-        pose, wait = next(self.script)
+        if not self.queue:
+            self.queue = self._blend(*next(self.script))
+        pose, wait = self.queue.pop(0)
         self.show_pose(pose)
         self.timer.start(wait)
 
+    def _blend(self, pose: Pose, wait: int) -> list[tuple[Pose, int]]:
+        """Add the movement from the pose it is in, unless a jump already has its own."""
+        old = self.pose
+        if old.name == pose.name or "jump" in (old.name, pose.name):
+            return [(pose, wait)]
+        steps = range(1, cat_art.TWEENS)
+        moving = [replace(pose, before=(old.name, old.frame), step=i) for i in steps]
+        return [*((each, TWEEN_MS) for each in moving), (pose, wait)]
+
     def play(self, script: Script) -> None:
         """Drop everything for this, then carry on as usual."""
+        self.queue = []
         self.script = chain(script, self._live())
         self.step()
 
     def show_pose(self, pose: Pose) -> None:
         self.pose = pose
-        image = cat_art.draw(self.desktop.data.cat.look, pose)
-        if self.facing < 0:
-            image = image.flipped(Qt.Orientation.Horizontal)
-        if self.sink:  # the front of a bed or box hides its lower part
-            sunk = QImage(image.size(), QImage.Format.Format_ARGB32)
-            sunk.fill(0)
-            painter = QPainter(sunk)
-            seen = cat_art.FOOT[1] - self.sink
-            painter.drawImage(0, 0, image, 0, 0, image.width(), seen)
-            painter.end()
-            image = sunk
-        self.item.set_sprite(QPixmap.fromImage(image.scaled(image.size() * self.size)))
+        look = self.desktop.data.cat.look
+        self.item.set_sprite(_sprite(look, pose, self.facing, self.sink, self.size))
 
     # The player
 
@@ -97,19 +115,9 @@ class CatLife(QObject):
 
     def _petted(self) -> Script:
         self.desktop.sound("purr")
-        if self.hearts is None:
-
-            def done() -> None:
-                self.hearts = None
-
-            spot = QPoint(cat_art.FOOT[0] + 5 * self.facing, 30 if self.pose.name == "sit" else 58)
-            self.hearts = tools.Effect(
-                "hearts", self.size, BODY, self.item.pos(), spot, lambda: None, done
-            )
-            self.hearts.show()
         name = self.pose.name if self.pose.name in ("loaf", "sleep", "sit") else "sit"
-        for frame in range(6):
-            yield Pose(name, frame % 2 if name == "sleep" else frame, "happy"), 420
+        for breath in range(8):
+            yield Pose(name, 0, "happy", breath=breath % 2 == 0), 420
 
     def _dropped(self) -> None:
         close = [
@@ -173,10 +181,11 @@ class CatLife(QObject):
         area = self._area()
         x = max(area.left() + 50 * self.size, min(area.right() - 50 * self.size, x))
         self._face(x)
-        frame, step = 0, STRIDE * self.size
-        while abs(x - self.here.x()) > step:
-            self.item.stand_at(QPoint(round(self.here.x() + self.facing * step), self._floor()))
-            frame = (frame + 1) % 8
+        frame, step, at = 0, STRIDE * self.size, float(self.here.x())
+        while abs(x - at) > step:
+            at += self.facing * step
+            self.item.stand_at(QPoint(round(at), self._floor()))
+            frame = (frame + 1) % cat_art.FRAMES["walk"]
             yield Pose("walk", frame), WALK_MS
 
     def _land(self, key: str | None, spot: QPoint, sink: int) -> None:
@@ -190,25 +199,26 @@ class CatLife(QObject):
         """An arc from here to there, after a crouch to take aim."""
         start = self.here
         self._face(end.x() if end.x() != start.x() else start.x() + self.facing)
-        yield Pose("play", 0, "wide"), 260
+        for wiggle in range(7):
+            yield Pose("crouch", wiggle % 6, "wide"), 60
         self.sink = 0
         self.desktop.data.resting.pop(CAT, None)
         self.desktop._stack()
         height = max(18 * self.size, (start.y() - end.y()) * 0.25 + 22 * self.size)
         distance = math.hypot(end.x() - start.x(), end.y() - start.y()) / self.size
-        frames = 7 + round(distance / 26)
+        frames = 14 + round(distance / 13)
         for i in range(1, frames + 1):
             t = i / frames
             y = start.y() + (end.y() - start.y()) * t - height * math.sin(math.pi * t)
             self.item.stand_at(QPoint(round(start.x() + (end.x() - start.x()) * t), round(y)))
-            yield Pose("jump", 0, "wide"), JUMP_MS
+            yield Pose("jump", round(t * (cat_art.FRAMES["jump"] - 1)), "wide"), JUMP_MS
         # The furniture may have been moved or put away during the jump
         still = [p for p in self._perches() if p[0] == key]
         if key and not still:
             self._land(None, QPoint(end.x(), self._floor()), 0)
         else:
             self._land(key, end, sink)
-        yield Pose("play", 0), 160
+        yield Pose("crouch"), 160
 
     def _get_down(self) -> Script:
         floor = self._floor()
@@ -254,20 +264,22 @@ class CatLife(QObject):
 
     def _rest(self, name: str, seconds: float) -> Script:
         """Awake but calm: look around, blink, twitch an ear, flick the tail."""
+        full = False
         while seconds > 0:
-            frame, gaze = 0, self._gaze()
+            gaze = self._gaze()
             eyes = "wide" if self.desktop.held and self.rng.random() < 0.6 else "open"
-            wait = self.rng.uniform(1.0, 2.8)
-            yield Pose(name, frame, eyes, gaze), round(wait * 1000)
-            seconds -= wait
+            for _ in range(self.rng.randrange(1, 4)):
+                full = not full
+                yield Pose(name, 0, eyes, gaze, breath=full), 900
+                seconds -= 0.9
             what = self.rng.random()
             if what < 0.4:
-                yield Pose(name, frame, "closed"), 130
+                yield Pose(name, 0, "closed", breath=full), 130
             elif what < 0.6:
-                yield Pose(name, frame, eyes, gaze, ear=True), 140
+                yield Pose(name, 0, eyes, gaze, ear=True, breath=full), 140
             elif what < 0.85 and name == "sit":
-                for tail in (1, 2, 3, 0):
-                    yield Pose(name, tail, eyes, gaze), 170
+                for tail in range(1, cat_art.FRAMES["sit"]):
+                    yield Pose(name, tail, eyes, gaze, breath=full), 55
 
     def _sit(self, seconds: float) -> Script:
         yield from self._rest("sit", seconds)
@@ -278,14 +290,15 @@ class CatLife(QObject):
     def _nap(self) -> Script:
         yield Pose("loaf", 0, "closed"), 1800
         for breath in range(self.rng.randrange(40, 140)):
-            yield Pose("sleep", breath % 2, "closed", ear=self.rng.random() < 0.03), 1300
+            twitch = self.rng.random() < 0.03
+            yield Pose("sleep", 0, "closed", ear=twitch, breath=breath % 2 == 0), 1300
         yield Pose("loaf", 0, "closed"), 900
         if not self.sink:
             yield Pose("stretch", 0, "closed"), 1500
 
     def _groom(self) -> Script:
-        for lick in range(self.rng.randrange(10, 24)):
-            yield Pose("groom", lick % 2, "closed"), 300
+        for lick in range(8 * self.rng.randrange(5, 11)):
+            yield Pose("groom", lick % 8, "closed"), 75
 
     def _find(self, kind: str):
         pieces = [p for p in self.desktop.data.furniture if p.kind == kind]
@@ -303,8 +316,8 @@ class CatLife(QObject):
         if abs(abs(middle - self.here.x()) - 34 * self.size) > 6 * self.size:
             return  # it was moved, or stands too close to the edge
         self._face(middle)
-        for scratch in range(self.rng.randrange(8, 16)):
-            yield Pose("scratch", scratch % 2), 210
+        for scratch in range(8 * self.rng.randrange(4, 8)):
+            yield Pose("scratch", scratch % 8), 48
 
     def _chase_ball(self) -> Script:
         piece = self._find("ball")
@@ -318,10 +331,11 @@ class CatLife(QObject):
             side = 1 if self.here.x() < middle else -1
             yield from self._walk_to(middle - side * 42 * self.size)
             self._face(middle)
-            for wiggle in range(self.rng.randrange(3, 7)):
-                yield Pose("play", 0 if wiggle % 2 else 1, "wide"), 190
-            yield Pose("play", 0, "wide"), 60
-            speed = side * self.rng.uniform(6, 13) * self.size
+            for wiggle in range(self.rng.randrange(8, 20)):
+                yield Pose("crouch", wiggle % 6, "wide"), 60
+            for swat in range(4):
+                yield Pose("play", swat, "wide"), 40
+            speed = side * self.rng.uniform(5, 10) * self.size
             area, turned = self._area(), 0.0
             while abs(speed) > 0.6 * self.size:
                 ball = self.desktop.furniture_items.get(piece.id)
@@ -334,8 +348,8 @@ class CatLife(QObject):
                 turned += speed / self.size
                 ball.move(x, area.bottom() - 4 * self.size - KINDS["ball"].height * self.size)
                 ball.set_sprite(self.desktop.ball_sprite(piece, turned))
-                speed *= 0.9
-                yield Pose("play", 0, "wide", gaze=1), 40
+                speed *= 0.925
+                yield Pose("crouch", 0, "wide", gaze=1), 30
 
     def _live(self) -> Script:
         """Choose something to do, forever. Real cats rest most of the day, so does this one."""

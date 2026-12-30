@@ -33,9 +33,10 @@ python dev.py run
 - **Right-click** a plant or furniture to open its page in the **garden book**, or click the book itself. It holds your plants, the species, furniture, rooms and settings.
 - **Quit** on the book's settings page or from the tray icon.
 
+- **New things** appear in the book as your garden thrives: species, furniture and rooms. Healthy plants, watering that was needed and rooted cuttings all help. Nothing is ever lost, however long you are away.
 - **Adopt a cat** on the book's cat page and choose its fur, markings, eyes and collar. It naps, climbs, grooms and plays on its own and needs no care. Click to pet it, drag to carry it. Cat furniture and a ball are in the catalog.
 
-Rooms have their own windows, with sills for plants, and the light follows the time of day. They replace your Windows wallpaper while the game is open. You get your own back when you leave. A slideshow has to be turned on again in Windows settings.
+Rooms have their own windows, with sills for plants, and the light follows the time of day. After sunset your lamps light the room from wherever you put them. Lamps, pictures and rugs move like any other furniture. They replace your Windows wallpaper while the game is open. You get your own back when you leave. A slideshow has to be turned on again in Windows settings.
 
 ## Develop
 
@@ -52,6 +53,7 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/garden.py`: the simulation of water, health, growth and rooting, with no window code
 - `src/desktop_plants/plant_art.py`: draws plants leaf by leaf. Preview with `tools/preview_art.py`
 - `src/desktop_plants/craft.py`: pixel-art rules for clean lines, edges and outlines
+- `src/desktop_plants/progress.py`: what opens up when
 - `src/desktop_plants/cat_art.py`: the cat's looks and poses
 - `src/desktop_plants/cat_life.py`: what the cat does
 - `src/desktop_plants/furniture.py`: furniture drawings and the surfaces plants stand on

@@ -5,11 +5,11 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from PySide6.QtCore import QPoint, Qt, QTimer
-from PySide6.QtGui import QGuiApplication, QImage
+from PySide6.QtGui import QGuiApplication, QImage, QPainter
 
-from desktop_plants import autostart, backdrop, cat_art, furniture, plant_art
+from desktop_plants import autostart, backdrop, cat_art, furniture, palette, plant_art, progress
 from desktop_plants.botany import HABITS
-from desktop_plants.furniture import KINDS, WOODS
+from desktop_plants.furniture import KINDS
 from desktop_plants.garden import Plant
 from desktop_plants.pixelui import (
     EDGE,
@@ -37,7 +37,7 @@ TABS = [
     ("plants", "Plants", "#4d8f45"),
     ("species", "Species", "#b9573c"),
     ("furniture", "Furniture", "#a87440"),
-    ("cat", "Cat", "#df84a5"),
+    ("cat", "Cat", "#da863e"),
     ("room", "Room", "#5179a8"),
     ("settings", "Settings", "#74658f"),
 ]
@@ -47,6 +47,16 @@ MAX_NAME = 28
 
 def date(timestamp: float) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(timestamp))
+
+
+def _shadow(image: QImage) -> QImage:
+    """Only the outline of something that is still to come."""
+    shape = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+    painter = QPainter(shape)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(shape.rect(), palette.color("#c09473"))
+    painter.end()
+    return shape
 
 
 class GardenBook(PixelWindow):
@@ -176,6 +186,8 @@ class GardenBook(PixelWindow):
                 page.fill(x - 6, y + 2, 1, 6, FADED)
                 page.fill(x - 6, y + 7, 4, 1, FADED)
             color = "#ffffff" if key == chosen else INK
+            if key in all_species() and not self._open(key):
+                color = "#e7d5b3" if key == chosen else FADED
             page.text(x, y, words, color, width=LEFT + PAGE - 4 - x)
         if self.first_row:
             page.button(LEFT, 230, "Back", lambda: self._scroll(-ROWS))
@@ -301,6 +313,21 @@ class GardenBook(PixelWindow):
         self._settle()
         self.desktop.remove(plant)
 
+    # Progress
+
+    def _open(self, thing: str) -> bool:
+        return progress.is_open(thing, self.desktop.garden.experience)
+
+    def _progress(self, page: Page, x: int, y: int) -> None:
+        """How close the garden is to the next new things."""
+        experience = self.desktop.garden.experience
+        now = progress.reached(experience)
+        if now == len(progress.STEPS) - 1:
+            page.text(x, y, "You have grown into everything.", LEAF_DARK)
+            return
+        page.text(x, y, "Next discovery", FADED)
+        page.bar(x + 86, y + 3, progress.toward_next(experience), LEAF)
+
     # Species
 
     def _choose_species(self, species_id: str) -> None:
@@ -313,6 +340,7 @@ class GardenBook(PixelWindow):
             for s in all_species().values()
         ]
         self._list(page, rows, self.species_id)
+        self._progress(page, LEFT, 230)
 
         species = all_species()[self.species_id]
         self._title(page, RIGHT, species.name)
@@ -322,7 +350,10 @@ class GardenBook(PixelWindow):
             sample = Plant(species.id, species.name, 0, id=species.id)
             return plant_art.draw(Look(species.habit, sample.shoots, 14)).image
 
-        page.picture(self._drawing(species.id, draw), RIGHT, TOP + 26, PAGE, 66)
+        drawing, is_open = self._drawing(species.id, draw), self._open(species.id)
+        if not is_open:
+            drawing = self._drawing((species.id, "shadow"), lambda: _shadow(drawing))
+        page.picture(drawing, RIGHT, TOP + 26, PAGE, 66)
         days = (1 - species.dry_below) / species.water_use_per_day
         rooting = f"Cuttings root in {species.root_days:.0f} days."
         if species.habit == "kentia":
@@ -332,7 +363,11 @@ class GardenBook(PixelWindow):
         facts = f"A full watering lasts {days:.0f} days. {rooting}"
         y = page.paragraph(RIGHT, TOP + 94, PAGE, species.about)
         page.paragraph(RIGHT, y + 2, PAGE, facts, LEAF_DARK)
-        page.button(RIGHT, 226, "Bring one home", lambda: self._bring_home(species.id))
+        if is_open:
+            page.button(RIGHT, 226, "Bring one home", lambda: self._bring_home(species.id))
+            return
+        page.text(RIGHT, 218, "For a more experienced gardener.", LEAF_DARK)
+        page.text(RIGHT, 218 + LINE, "It comes with time and good care.", FADED)
 
     def _bring_home(self, species_id: str) -> None:
         self.close()
@@ -347,11 +382,17 @@ class GardenBook(PixelWindow):
         self._title(page, LEFT, "Catalog")
         for i, (kind, shape) in enumerate(list(KINDS.items())[self.first_row :][:8]):
             x, y = LEFT + i % 2 * 88, TOP + 16 + i // 2 * 53
-            hover = page.click(x, y, 84, 50, lambda kind=kind: self._buy(kind))
+            is_open = self._open(kind)
+            hover = is_open and page.click(x, y, 84, 50, lambda kind=kind: self._buy(kind))
             page.box(x, y, 84, 50, SHADE if hover else "#fdf6e3", EDGE)
             drawing = self._drawing(("piece", kind), lambda kind=kind: furniture.draw(kind, "oak"))
+            if not is_open:
+                drawing = self._drawing(
+                    ("piece", kind, 0), lambda drawing=drawing: _shadow(drawing)
+                )
             page.picture(drawing, x + 2, y + 2, 80, 32)
-            page.centered(x, y + 35, 84, shape.name, color=LEAF_DARK if hover else INK)
+            color = LEAF_DARK if hover else INK if is_open else FADED
+            page.centered(x, y + 35, 84, shape.name, color=color)
 
         words, by = ("Back", -8) if self.first_row else ("More", 8)
         page.button(LEFT + PAGE - 46, TOP - 8, words, lambda: self._scroll(by), width=44)
@@ -372,12 +413,12 @@ class GardenBook(PixelWindow):
             lambda: furniture.draw(piece.kind, piece.wood, self.desktop.sky),
         )
         page.picture(drawing, RIGHT, TOP + 32, PAGE, 114)
-        for i, (wood, colors) in enumerate(WOODS.items()):
+        for i, (wood, colors) in enumerate(KINDS[piece.kind].finishes.items()):
             page.swatch(
                 RIGHT + i * 18,
                 TOP + 154,
                 colors[2],
-                piece.wood == wood,
+                furniture.finish(piece.kind, piece.wood) == wood,
                 lambda wood=wood: self.desktop.set_wood(piece, wood),
             )
         page.button(
@@ -408,8 +449,8 @@ class GardenBook(PixelWindow):
         self._title(page, LEFT, "My cat" if mine else "Adopt a cat")
         page.box(LEFT, TOP + 18, PAGE, 116, SHADE, EDGE)
         page.fill(LEFT + 1, TOP + 112, PAGE - 2, 21, EDGE)
-        pose = cat_art.Pose("sit", int(time.time()) % 4 if mine else 0)
-        page.painter.drawImage(LEFT + 24, TOP + 24, cat_art.draw(look, pose))
+        pose = cat_art.Pose("sit", breath=int(time.time()) % 2 == 0)
+        page.painter.drawImage(LEFT + 22, TOP + 24, cat_art.draw(look, pose))
         if self.typing is None:
             end = page.text(LEFT, TOP + 140, self.draft.name, INK, bold=True, width=PAGE - 60)
             page.button(max(end + 8, LEFT + 60), TOP + 139, "Rename", self._rename_cat)
@@ -485,17 +526,23 @@ class GardenBook(PixelWindow):
             x = (LEFT if i < 3 else RIGHT) + 14
             y = TOP + 16 + i % 3 * 66
             act = lambda name=name: self.desktop.set_background(name)  # noqa: E731
-            hover = page.click(x, y, 140, 62, act)
+            is_open = self._open(name)
+            hover = is_open and page.click(x, y, 140, 62, act)
             chosen = self.desktop.settings.background == name
             page.box(x, y, 140, 62, LEAF if chosen else SHADE if hover else "#fdf6e3", EDGE)
             image = self._drawing(
                 ("scene", name, self.desktop.sky),
-                lambda name=name: backdrop.draw(name, 670, 225, 200, self.desktop.sky).scaled(
-                    134, 45
+                lambda name=name: (
+                    backdrop.draw(name, 670, 434, 390, self.desktop.sky)
+                    .copy(0, 36, 670, 225)
+                    .scaled(134, 45)
                 ),
             )
+            if not is_open:
+                image = self._drawing(("scene", name, 0), lambda image=image: _shadow(image))
             page.painter.drawImage(x + 3, y + 3, image)
-            page.centered(x, y + 48, 140, title, color="#ffffff" if chosen else INK)
+            color = "#ffffff" if chosen else INK if is_open else FADED
+            page.centered(x, y + 48, 140, title, color=color)
         if self.desktop.settings.background:
             page.button(
                 RIGHT + 14, 229, "My own wallpaper", lambda: self.desktop.set_background("")

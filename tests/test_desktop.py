@@ -190,9 +190,14 @@ def test_removing_a_plant_while_it_is_watered_is_safe(desktop):
     assert plant not in desktop.garden.plants
 
 
-@pytest.mark.parametrize("index", range(3))
-def test_shears_cut_and_the_trowel_pots(desktop, index):
-    plant = desktop.garden.plants[index]
+@pytest.mark.parametrize("species_id", ["pothos_golden", "spider_plant", "monstera_deliciosa"])
+def test_shears_cut_and_the_trowel_pots(desktop, species_id):
+    desktop.add_plant(species_id)
+    plant = desktop.garden.plants[-1]
+    for _ in range(35):
+        plant.moisture = 0.7
+        plant.step(1)
+    desktop.tick()
     item = desktop.items[plant.id]
     take(desktop, tools.SHEARS)
     item.set_markers(desktop._markers(plant))
@@ -392,3 +397,25 @@ def test_evening_light_leaves_a_wallpaper_chosen_meanwhile_alone(desktop):
     desktop.sky = "another time"
     desktop.tick()
     assert desktop.wallpapers[-1] == "C:/new.jpg"
+
+
+def test_lamps_light_the_room_where_they_hang(desktop):
+    desktop.sky = "night"
+    desktop.set_background("plaster")
+    desktop.add_furniture("sconce")
+    before = desktop._lights()[-1]
+    piece = desktop.data.furniture[-1]
+    drag(desktop.furniture_items[piece.id], QPoint(-60, 30))
+    size = desktop.settings.size
+    after = desktop._lights()[-1]
+    assert (after.x - before.x, after.y - before.y) == (-60 // size, 30 // size)
+    assert desktop.light_timer.isActive()
+
+
+def test_the_player_hears_once_about_new_things(desktop):
+    desktop.garden.experience = 9
+    desktop.tick()
+    assert "Sweet Basil" in desktop.bubble.lines
+    desktop.bubble = None
+    desktop.tick()
+    assert desktop.bubble is None

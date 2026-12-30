@@ -22,6 +22,7 @@ from desktop_plants import (
     furniture,
     palette,
     plant_art,
+    progress,
     save,
     sounds,
     theme,
@@ -190,6 +191,8 @@ class Desktop(QObject):
         self.effects: dict[str, tools.Effect] = {}  # by plant id
         self.follow_timer = QTimer(self, interval=FOLLOW_MS)
         self.follow_timer.timeout.connect(self._follow_pointer)
+        self.light_timer = QTimer(self, singleShot=True, interval=250)
+        self.light_timer.timeout.connect(self._paint_again)
         self.items: dict[str, DesktopItem] = {}
         self.furniture_items: dict[str, DesktopItem] = {}
         self.tool_items: dict[str, DesktopItem] = {}
@@ -261,6 +264,26 @@ class Desktop(QObject):
                 self.enter()  # new light in the room
         if self.book.isVisible():
             self.book.refresh()
+        self._announce()
+
+    def _announce(self) -> None:
+        """Tell the player, once, what their garden has opened up."""
+        now = progress.reached(self.garden.experience)
+        if now <= self.data.announced or not self.visible or self.held:
+            return
+        steps = progress.STEPS[self.data.announced + 1 : now + 1]
+        self.data.announced = now
+        names = [all_species()[s].name for step in steps for s in step.species]
+        names += [KINDS[k].name for step in steps for k in step.furniture]
+        names += [backdrop.SCENES[r][0] for step in steps for r in step.rooms]
+        more = [f"and {len(names) - 3} more"] if len(names) > 3 else []
+        shelf = self.tool_items[tools.BOOK]
+        self._show_bubble(
+            ["New in the garden book", *names[:3], *more],
+            shelf.foot_position() - QPoint(0, 50 * self.settings.size),
+        )
+        self.sound("page")
+        self.save()
 
     def save(self) -> None:
         self.data.positions = {
@@ -287,7 +310,7 @@ class Desktop(QObject):
     def repot(self, plant: Plant) -> None:
         def done(shape: str, pot: str) -> None:
             if plant.id in self.items:
-                plant.move_to_pot(time.time(), shape, pot)
+                self.garden.pot(plant, time.time(), shape, pot)
                 self.tick()
                 self.save()
 
@@ -313,7 +336,7 @@ class Desktop(QObject):
             self.sound("water")
 
     def _soak(self, plant: Plant) -> None:
-        plant.water()
+        self.garden.water(plant)
         self.tick()
         self.save()
 
@@ -342,6 +365,7 @@ class Desktop(QObject):
         self._show_furniture(piece)
         self._stack()
         self.save()
+        self._relight(piece)
 
     def set_wood(self, piece: Furniture, wood: str) -> None:
         piece.wood = wood
@@ -357,6 +381,7 @@ class Desktop(QObject):
             self.cat_life.play(iter(()))  # it may have lost its place
         self._settle()
         self.save()
+        self._relight(piece)
 
     def set_visible(self, visible: bool) -> None:
         self.visible = visible
@@ -421,11 +446,32 @@ class Desktop(QObject):
         covered = whole.bottom() - screen.availableGeometry().bottom()
         width, height = round(whole.width() * ratio), round(whole.height() * ratio)
         pixel = max(1, round(settings.size * ratio))
-        if backdrop.show(name, folder, width, height, pixel, round(covered * ratio), self.sky):
+        if backdrop.show(
+            name, folder, width, height, pixel, round(covered * ratio), self.sky, self._lights()
+        ):
             settings.background = name
             self._fit_sills()
             self._settle()
         self.save()
+
+    def _lights(self) -> tuple[backdrop.Light, ...]:
+        """Where the lamps are, in art pixels of the room."""
+        size, whole = self.settings.size, QGuiApplication.primaryScreen().geometry().topLeft()
+        found = []
+        for piece in self.data.furniture:
+            corner = (self.furniture_items[piece.id].pos() - whole) / size
+            for x, y, reach in KINDS[piece.kind].glow:
+                found.append(backdrop.Light(corner.x() + x, corner.y() + y, reach))
+        return tuple(found)
+
+    def _relight(self, piece: Furniture) -> None:
+        """A lamp was moved, added or put away: its light on the wall follows shortly after."""
+        if KINDS[piece.kind].glow and self.settings.background and self.sky in ("dusk", "night"):
+            self.light_timer.start()
+
+    def _paint_again(self) -> None:
+        if backdrop.is_ours(backdrop.current_wallpaper(), self.save_path.parent):
+            self.set_background(self.settings.background)
 
     def _restore_wallpaper(self) -> None:
         """Only if a room is showing: the player may have changed the wallpaper themselves."""
@@ -656,12 +702,15 @@ class Desktop(QObject):
         return True
 
     def say(self, plant: Plant, lines: list[str]) -> None:
-        if self.bubble:
-            self.bubble.close()
         size = self.settings.size
         above = self.items[plant.id].foot_position() - QPoint(
             0, (frame(plant.species.habit).foot[1] - 13) * size
         )
+        self._show_bubble(lines, above)
+
+    def _show_bubble(self, lines: list[str], above: QPoint) -> None:
+        if self.bubble:
+            self.bubble.close()
         self.bubble = Bubble(lines, above)
         self.bubble.show()
 
@@ -683,12 +732,12 @@ class Desktop(QObject):
     # Placement
 
     def _plant_starters(self) -> None:
-        """A new garden: a hanging Pothos, a Monstera on a stand, a Spider Plant on a shelf."""
+        """A new garden: a hanging Pothos, a Snake Plant on a stand, a Spider Plant on a shelf."""
         area = QGuiApplication.primaryScreen().availableGeometry()
         size = self.settings.size
         spots = {
             "pothos_golden": ("hanger", -236, -230),
-            "monstera_deliciosa": ("stand", -165, -90),
+            "snake_plant": ("stand", -165, -90),
             "spider_plant": ("shelf", -105, -120),
         }
         for species_id, (kind, dx, dy) in spots.items():
@@ -738,7 +787,7 @@ class Desktop(QObject):
         item = DesktopItem(self._furniture_sprite(piece), QPoint(0, 0), self.settings.size)
         item.on_right_click = lambda: self._right_clicked("furniture", piece_id=piece.id)
         item.on_move = lambda delta: self._furniture_moved(piece.id, delta)
-        item.on_drop = self._furniture_dropped
+        item.on_drop = lambda: self._furniture_dropped(piece)
         item.set_behavior(self.settings.locked, self.settings.on_top)
         self.furniture_items[piece.id] = item
         self._place(item, piece.id, self._free_corner(piece, item))
@@ -756,6 +805,8 @@ class Desktop(QObject):
             ]
         step = 20 * size
         lowest = area.bottom() - kind.height * size
+        if kind.flat:  # things stand on it
+            return QPoint(area.center().x() - item.width() // 2, lowest - 6 * size)
         heights = [lowest]
         if kind.on_wall:  # above eye level of what stands on the floor, first
             heights = range(min(lowest, area.bottom() - 150 * size), area.top(), -step)
@@ -772,8 +823,8 @@ class Desktop(QObject):
         item.deleteLater()
 
     def _stack(self) -> None:
-        """Back to front: window sills, the wall, then the floor from far to near. Whatever stands
-        on furniture is in front of it."""
+        """Back to front: window sills, the wall, rugs, then the floor from far to near.
+        Whatever stands on furniture is in front of it."""
         pieces = {piece.id: KINDS[piece.kind] for piece in self.data.furniture}
 
         def depth(key: str) -> tuple[int, int, int, int]:
@@ -781,9 +832,9 @@ class Desktop(QObject):
             if base == ROOM:
                 return 0, 0, 1, self.standing[key].foot_position().y()
             if base not in pieces:
-                return 2, self.standing[key].foot_position().y(), 1, 0
+                return 3, self.standing[key].foot_position().y(), 1, 0
             item, kind = self.furniture_items[base], pieces[base]
-            layer = 1 if kind.on_wall else 2
+            layer = 1 if kind.on_wall else 2 if kind.flat else 3
             bottom = item.y() + kind.height * self.settings.size
             height = 0 if key == base else self.standing[key].foot_position().y()
             return layer, bottom, int(key != base), height
@@ -859,7 +910,7 @@ class Desktop(QObject):
         blocked = [
             self.furniture_items[piece.id].geometry()
             for piece in self.data.furniture
-            if not KINDS[piece.kind].on_wall
+            if not (KINDS[piece.kind].on_wall or KINDS[piece.kind].flat)
         ]
         start = near.foot_position().x() if near else area.right()
         spots = range(area.right() - item.half, area.left() + item.half, -4 * size)
@@ -889,7 +940,8 @@ class Desktop(QObject):
         for piece in self.data.furniture:
             item, height = self.furniture_items[piece.id], KINDS[piece.kind].height * size
             foot = item.y() + height
-            wanted = max(highest, min(lowest, foot))
+            back = highest + (height - 5 * size if KINDS[piece.kind].flat else 0)
+            wanted = max(back, min(lowest, foot))
             if not KINDS[piece.kind].on_wall and screen.geometry().contains(item.pos()):
                 item.move(item.x(), wanted - height)
                 self._furniture_moved(piece.id, QPoint(0, wanted - foot))
@@ -905,10 +957,11 @@ class Desktop(QObject):
             if resting_on == furniture_id:
                 self.standing[key].move(self.standing[key].pos() + delta)
 
-    def _furniture_dropped(self) -> None:
+    def _furniture_dropped(self, piece: Furniture) -> None:
         self._settle()
         self._stack()
         self.save()
+        self._relight(piece)
 
     def _plant_pressed(self, plant: Plant, spot: QPoint) -> bool:
         if not self.held:

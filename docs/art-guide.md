@@ -7,10 +7,10 @@ What good pixel-art sources teach, and what it means for this game. In our own w
 | What we do now | What the sources say | Change |
 | --- | --- | --- |
 | At 125% Windows scaling, art pixels come out 3, 2, 3, 2 screen pixels wide | All art pixels on screen should have one size [1] | Size sprites in real screen pixels, as rooms already do |
-| Rugs and floorboard rows shrink toward the back, while board joints and furniture don't | Vanishing lines are perspective, parallel lines are a view; don't mix them by accident [2] | Rugs with parallel sides, floorboard rows of equal height |
-| The brick wall shows every brick | Show groups of bricks and leave calm areas between them [3] | Only scattered groups of bricks |
+| ~~Rugs and floorboard rows shrink toward the back, while board joints and furniture don't | Vanishing lines are perspective, parallel lines are a view; don't mix them by accident [2] | Done~~ |
+| ~~The brick wall shows every brick | Show groups of bricks and leave calm areas between them [3] | Done~~ |
 | Basil and *Echeveria* are crowded with outlines | Imply a leafy mass with a few similar clusters; too much variety is noise [4] | Shade the plant as one mass, then define only the front leaves |
-| The walking cat's shoulders and hips rise together | They rise and fall in opposition, by equal amounts [5] | Offset them by half a step |
+| ~~The walking cat's shoulders and hips rise together | They rise and fall in opposition, by equal amounts [5] | Done~~ |
 | Shadows only touch the ground under an object | Cast shadows add depth to simple sprites [6] | Try soft shadows on the wall and floor |
 
 ## Keep

@@ -10,11 +10,15 @@ from desktop_plants.botany import Shoot
 from desktop_plants.cat_art import CatLook
 from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
+from desktop_plants.progress import needed, reached
 
-VERSION = 6
+VERSION = 7
 # Version 5 made furniture life-size. How far each corner moves so that feet stay on the floor
 # and the window sill stays where it was, in art pixels.
 GROWN = {"stand": (0, -26), "stool": (0, -24), "table": (0, -36), "window": (-12, -38)}
+# Version 7 took these out of the rooms and made some furniture taller
+MOVED_OUT = ("sconce", "sconce", "fern_print", "hills_picture", "fairy_lights", "rug")
+TALLER = {"bookcase": 2, "cat_house": 8, "cat_bed": 2, "cat_step": 0}
 log = logging.getLogger(__name__)
 
 
@@ -43,6 +47,7 @@ class SaveData:
     resting: dict[str, str] = field(default_factory=dict)  # plant or tool -> furniture id
     settings: Settings = field(default_factory=Settings)
     cat: Cat | None = None
+    announced: int = 0  # the last step of progress.py that the player was told about
 
 
 def store(path: Path, data: SaveData) -> None:
@@ -70,6 +75,8 @@ def load(path: Path) -> SaveData | None:
             _from_version_4(raw)
         if raw["version"] == 5:
             _from_version_5(raw)
+        if raw["version"] == 6:
+            _from_version_6(raw)
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]
@@ -78,12 +85,13 @@ def load(path: Path) -> SaveData | None:
         if any(f.kind not in KINDS for f in furniture):
             raise ValueError("unknown furniture")
         return SaveData(
-            Garden(garden["simulated_until"], plants),
+            Garden(garden["simulated_until"], plants, garden["experience"]),
             raw["positions"],
             furniture,
             raw["resting"],
             Settings(**raw.get("settings", {})),
             _cat(raw["cat"]) if raw.get("cat") else None,
+            raw["announced"],
         )
     except (ValueError, KeyError, TypeError):
         backup = path.with_name(f"{path.stem}.unreadable-{int(path.stat().st_mtime)}.json")
@@ -135,3 +143,24 @@ def _from_version_5(raw: dict) -> None:
     for key in gone:
         raw["positions"].pop(key, None)
     raw["version"] = 6
+
+
+def _from_version_6(raw: dict) -> None:
+    """Progression began, and nobody loses anything: whatever is owned stays available. Lamps,
+    pictures and rugs came out of the rooms and became furniture."""
+    settings, garden = raw.get("settings", {}), raw["garden"]
+    owned = {p["species_id"] for p in garden["plants"]} | {f["kind"] for f in raw["furniture"]}
+    if settings.get("background"):
+        owned.add(settings["background"])
+        raw["furniture"] += [{"kind": kind} for kind in MOVED_OUT]
+    grown = sum(plant.get("growth_days", 0) for plant in garden["plants"])
+    garden["experience"] = max([grown, *map(needed, owned)])
+    raw["announced"] = reached(garden["experience"])
+    for piece in raw["furniture"]:
+        if piece.get("id") in raw["positions"]:
+            raw["positions"][piece["id"]][1] -= TALLER.get(piece["kind"], 0) * settings.get(
+                "size", 3
+            )
+    if raw.get("cat") and raw["cat"]["look"].get("collar") == "pink":
+        raw["cat"]["look"]["collar"] = "red"
+    raw["version"] = 7

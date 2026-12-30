@@ -232,7 +232,7 @@ class Effect(QWidget):
         # Small plants are watered from above, large ones under their leaves
         self.lip = QPoint(8, -28) if plant is LARGE else QPoint(0, -58)
         self.frame = 0
-        self.frames = {"pour": 34, "hearts": 40}.get(kind, 16)
+        self.frames = 34 if kind == "pour" else 16
         width = (plant.width + 2 * self.MARGIN) * size
         self.setFixedSize(width, (plant.height + 2 * self.MARGIN) * size)
         self.move(corner - QPoint(self.MARGIN, self.MARGIN) * size)
@@ -258,8 +258,6 @@ class Effect(QWidget):
         painter = QPainter(image)
         if self.kind == "pour":
             self._pour(painter)
-        elif self.kind == "hearts":
-            self._hearts(painter)
         else:
             self._crumbs(painter)
         painter.end()
@@ -294,21 +292,6 @@ class Effect(QWidget):
                     painter.fillRect(
                         round(x + side * (1 + hop)), self.spot.y() - height, 1, 1, color
                     )
-
-    def _hearts(self, painter: QPainter) -> None:
-        shape = (".##.##.", "#######", "#######", ".#####.", "..###..", "...#...")
-        for i, x in enumerate((-9, 7, -1)):
-            age = self.frame - i * 7
-            if not 0 <= age < 24:
-                continue
-            left = self.spot.x() + x + round(2 * math.sin(age / 4 + i))
-            top = self.spot.y() - 6 - age
-            for dy, row in enumerate(shape):
-                for dx, cell in enumerate(row):
-                    if cell == "#":
-                        shine = (dx, dy) in ((1, 1), (2, 1))
-                        color = "#ebede9" if shine else "#c65197" if dx > 4 else "#df84a5"
-                        painter.fillRect(left + dx, top + dy, 1, 1, palette.color(color))
 
     def _crumbs(self, painter: QPainter) -> None:
         colors = GREEN[1:4] if self.kind == "snip" else DRY_SOIL
