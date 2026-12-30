@@ -123,3 +123,11 @@ def test_the_welcome_page_works_with_a_much_wider_font(new, monkeypatch):
     new.welcome()
     new.book.welcome_step = 1
     new.book.refresh()
+
+
+def test_new_gardens_are_small_and_old_ones_keep_their_size(new):
+    assert new.settings.size == 2
+    raw = json.loads(new.save_path.read_text(encoding="utf-8"))
+    del raw["settings"]["size"]  # from before there was a choice
+    new.save_path.write_text(json.dumps(raw), encoding="utf-8")
+    assert save.load(new.save_path).settings.size == 3

@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class Settings:
-    size: int = 3  # screen pixels per art pixel
+    size: int = 2  # screen pixels per art pixel
     locked: bool = False  # clicks pass through the whole garden
     on_top: bool = False
     sound: bool = True
@@ -112,7 +112,9 @@ def load(path: Path) -> SaveData | None:
             raw["positions"],
             furniture,
             raw["resting"],
-            Settings(**raw.get("settings", {})),
+            Settings(
+                **{"size": 3, **raw.get("settings", {})}
+            ),  # 3 was the size before it was saved
             _cat(raw["cat"]) if raw.get("cat") else None,
             raw["tutorial"],
             raw["announced"],

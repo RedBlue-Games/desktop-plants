@@ -117,6 +117,6 @@ def test_plants_can_stand_on_the_sill_of_a_room(home):
     assert item.foot_position().y() == y
     home.set_background("greenhouse")
     assert item.foot_position().y() == home._sills()[0][2]
-    home.set_size(2)
+    home.set_size(3)
     assert home.data.resting[key] == "room"
     assert home.items[key].foot_position().y() == home._sills()[0][2]

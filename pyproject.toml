@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "desktop-plants"
-version = "0.1.1"
+version = "0.1.2"
 description = "A cozy garden of real-time growing houseplants that lives on your desktop."
 readme = "README.md"
 license = "MIT"

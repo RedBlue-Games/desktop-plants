@@ -20,9 +20,8 @@ class Debug:
         self.light: str | None = None  # None follows the clock
 
     def start(self) -> None:
-        """A new debug garden has everything, in the smallest size."""
+        """A new debug garden has everything."""
         desktop = self.desktop
-        desktop.set_size(2)
         desktop.data.tutorial = ""
         desktop.start_garden(
             ["pothos_golden", "snake_plant", "spider_plant"], ["hanger", "stand", "shelf"]

@@ -67,9 +67,9 @@ def test_dropping_near_a_surface_snaps_and_away_detaches(desktop):
     plant_id = next(iter(desktop.data.resting))
     item = desktop.items[plant_id]
     resting = item.y()
-    drag(item, QPoint(-300, -40))
+    drag(item, QPoint(0, -150))
     assert plant_id not in desktop.data.resting
-    drag(item, QPoint(300, 25))
+    drag(item, QPoint(0, 140))
     assert plant_id in desktop.data.resting
     assert item.y() == resting
 
