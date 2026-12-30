@@ -522,7 +522,7 @@ class GardenBook(PixelWindow):
         y = TOP + 18
         page.text(RIGHT, y, "Fur")
         for i, (coat, colors) in enumerate(cat_art.COATS.items()):
-            self._choice(page, RIGHT + i * 22, y + 15, colors[2], "coat", coat)
+            self._choice(page, RIGHT + i * 22, y + 15, colors[3], "coat", coat)
         page.text(RIGHT, y + 38, "Markings")
         for i, (marking, title) in enumerate(cat_art.MARKINGS.items()):
             page.button(
@@ -535,7 +535,7 @@ class GardenBook(PixelWindow):
             )
         page.text(RIGHT, y + 118, "Eyes")
         for i, (eyes, color) in enumerate(cat_art.EYES.items()):
-            self._choice(page, RIGHT + i * 22, y + 133, color, "eyes", eyes)
+            self._choice(page, RIGHT + i * 22, y + 133, color[0], "eyes", eyes)
         page.text(RIGHT, y + 156, "Collar")
         for i, (collar, color) in enumerate(cat_art.COLLARS.items()):
             self._choice(page, RIGHT + i * 22, y + 171, color or PAPER, "collar", collar)

@@ -17,7 +17,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPolygon, QRadialGradient, QRegion
 
-from desktop_plants import palette
+from desktop_plants import outside, palette
 
 SUPPORTED = sys.platform == "win32"
 FILE_NAME = "background.png"
@@ -35,12 +35,6 @@ SLATE: Ramp = ("#10141f", "#151d28", "#202e37", "#394a50", "#577277", "#819796",
 IRON: Ramp = ("#090a14", "#10141f", "#10141f", "#151d28", "#202e37", "#394a50", "#577277")
 MOSS: Ramp = ("#10141f", "#151d28", "#19332d", "#25562e", "#468232", "#75a743", "#a8ca58")
 
-SKIES = {  # sky from top to bottom, then the land from far to near
-    "dawn": (["#4f8fba", "#73bed3", "#c7cfcc", "#e7d5b3"], ["#a8b5b2", "#577277", "#25562e"]),
-    "day": (["#4f8fba", "#73bed3", "#73bed3", "#a4dddb"], ["#819796", "#468232", "#25562e"]),
-    "dusk": (["#402751", "#752438", "#cf573c", "#de9e41"], ["#752438", "#411d31", "#241527"]),
-    "night": (["#172038", "#172038", "#253a5e", "#3c5e8b"], ["#253a5e", "#19332d", "#10141f"]),
-}
 DITHERS = (Qt.BrushStyle.Dense6Pattern, Qt.BrushStyle.Dense4Pattern, Qt.BrushStyle.Dense2Pattern)
 
 
@@ -281,70 +275,19 @@ class Scene:
 # Outside
 
 
-def _view(p: Scene, panes: list[QRect], sky: str) -> None:
-    """What is outside. Drawn once for the whole wall and only seen through the glass, so
-    there is one sun or moon."""
-    colors, land = SKIES[sky]
+def _view(p: Scene, name: str, sky: str) -> None:
+    """Show what is outside through the glass."""
     region = QRegion()
-    for pane in panes:
+    for pane in p.panes:
         region += pane
+    glass = region.boundingRect()
+    spots = tuple(o.left + o.width // 2 for o in openings(name, p.width, p.floor))
+    if name == "greenhouse":  # one window as wide as the wall
+        spots = (p.width // 6,)
     p.painter.setClipRegion(region)
-    top, bottom = region.boundingRect().top(), region.boundingRect().bottom()
-    tall = bottom - top
-    step = tall * 0.68 / len(colors)
-    for i, color in enumerate(colors):
-        p.fill(0, top + i * step, p.width, tall, color)
-        if i:
-            for k, dither in enumerate(DITHERS):
-                area = QRect(0, round(top + i * step) - 12 + 4 * k, p.width, 4)
-                p.painter.fillRect(area, QBrush(palette.color(color), dither))
-    x, y = panes[0].center().x(), top + tall * 0.2
-    if sky == "night":
-        for _ in range(p.width // 6):
-            star = p.rng.randrange(p.width), top + p.rng.randrange(max(1, round(tall * 0.5)))
-            p.fill(*star, 1, 1, p.rng.choice(["#e7d5b3", "#819796", "#4f8fba"]))
-        p.disc(x, y, 13, 13, "#253a5e")
-        p.disc(x, y, 10, 10, "#e7d5b3")
-        p.disc(x + 5, y - 2, 9, 9, "#253a5e")
-    elif sky != "day":
-        low = y + tall * 0.24
-        p.disc(x, low, 19, 19, colors[3])
-        p.disc(x, low, 14, 14, "#e8c170" if sky == "dusk" else "#ebede9")
-    if sky in ("day", "dawn"):
-        for k in range(p.width // 120 + 1):
-            _cloud(p, k * 120 + p.rng.randrange(40), top + tall * (0.16 + 0.13 * (k * 2 % 3)))
-    for i, color in enumerate(land):
-        base = top + tall * (0.6 + 0.12 * i)
-        a, b = p.rng.uniform(0, 6), p.rng.uniform(0, 6)
-        for x in range(p.width):
-            wave = math.sin(x / (70 - 14 * i) + a) * 9 + math.sin(x / (27 - 4 * i) + b) * 3
-            p.fill(x, base + wave, 1, tall, color)
-        if i:
-            _trees(p, base + 6, tall * (0.1 + 0.09 * i), color, p.width // (13 + 5 * i))
+    image = outside.view(name, p.width, glass.top(), glass.bottom() + 1, sky, spots)
+    p.painter.drawImage(0, glass.top(), image)
     p.painter.setClipping(False)
-
-
-def _cloud(p: Scene, x: float, y: float) -> None:
-    puffs = ((-20, 2, 11, 6), (-7, -3, 13, 9), (9, -1, 12, 8), (22, 3, 9, 5))
-    for dx, dy, wide, tall in puffs:
-        p.disc(x + dx, y + dy + 2, wide + 1, tall, "#a4dddb")
-    for dx, dy, wide, tall in puffs:
-        p.disc(x + dx - 1, y + dy - 1, wide - 1, tall - 1, "#ebede9")
-    p.fill(x - 27, y + 7, 54, 2, "#a4dddb")
-
-
-def _trees(p: Scene, base: float, tall: float, color: str, count: int) -> None:
-    """Firs and round trees, as silhouettes."""
-    for _ in range(count):
-        x, high = p.rng.randrange(p.width), p.rng.uniform(0.55, 1) * tall
-        if p.rng.random() < 0.6:
-            for i in range(int(high)):
-                half = (i % 7 + i * 0.7) * 0.36
-                p.fill(x - half, base - high + i, 2 * half + 1, 1, color)
-        else:
-            for dx, dy, size in ((0, 0.7, 0.3), (-0.2, 0.5, 0.26), (0.22, 0.48, 0.28)):
-                p.disc(x + dx * high, base - dy * high, size * high, size * high, color)
-        p.fill(x - 1, base - high * 0.4, 3, high * 0.4 + 12, color)
 
 
 # Rooms
@@ -527,7 +470,7 @@ def draw(
         lit.painter.drawImage(0, 0, _glow(lit, lights))
         lit.painter.end()
         result.painter.drawImage(0, 0, lit.image)
-    _view(result, result.panes, sky)
+    _view(result, name, sky)
     result.painter.end()
     return result.image.convertToFormat(QImage.Format.Format_RGB32)
 

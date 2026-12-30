@@ -67,6 +67,7 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/palette.py`: the one palette every sprite is drawn in
 - `src/desktop_plants/pixelui.py`: the small pixel-art interface kit
 - `src/desktop_plants/backdrop.py`: rooms
+- `src/desktop_plants/outside.py`: what is seen through the windows
 - `src/desktop_plants/theme.py`: the tray menu
 - `src/desktop_plants/book.py`: the garden book
 - `src/desktop_plants/sounds.py`: short synthesized sounds

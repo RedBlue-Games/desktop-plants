@@ -51,6 +51,7 @@ Larger pixel art with individually recognizable stems and leaves, so pruning can
 
 - **One style: a storybook room, made the way the plants are.** Solid, rounded shapes in four tones, a dark outline in the object's own color, light from the upper left. Warm wood, wool, rope and paper; muted walls so that plants glow. Nothing cute for its own sake: no hearts, no pastels, no faces on objects.
 - **Light makes it cozy:** `backdrop.py` paints with ramps and moves along them where light falls. By day the sun reaches the floor; after sunset the room is dim and the player's own lamps light it, wherever they stand or hang. Lamplight is one weak, smooth glow without rings or edges.
+- **Windows look out on a place.** Village, town, lake or garden, painted from far to near with paler colors in the distance. The land stays the same all day; only the light changes. It never moves, so it doesn't draw the eye from the plants.
 - **A room is only the building,** with curtains as an option. Everything else, including lamps, pictures and rugs, is furniture that can be moved.
 - **Pictures in the book keep every pixel.** What doesn't fit at the page's size is drawn with the finer screen pixels, never by dropping pixels.
 - **One scale:** 2 art pixels are 1 cm. Measure the real object before drawing it.
