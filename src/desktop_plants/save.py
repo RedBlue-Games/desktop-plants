@@ -11,9 +11,9 @@ from desktop_plants.botany import Shoot
 from desktop_plants.cat_art import CatLook
 from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
-from desktop_plants.progress import FIRST_POINTS, FREE, Collection
+from desktop_plants.progress import FIRST_POINTS, Collection
 
-VERSION = 9
+VERSION = 10
 # Version 5 made furniture life-size. How far each corner moves so that feet stay on the floor
 # and the window sill stays where it was, in art pixels.
 GROWN = {"stand": (0, -26), "stool": (0, -24), "table": (0, -36), "window": (-12, -38)}
@@ -62,6 +62,7 @@ class SaveData:
     resting: dict[str, str] = field(default_factory=dict)  # plant or tool -> furniture id
     settings: Settings = field(default_factory=Settings)
     cat: Cat | None = None
+    tutorial: str = ""  # the step the player is at, see tutorial.py
     announced: float = FIRST_POINTS  # the player knows what these points can unlock
 
 
@@ -96,6 +97,9 @@ def load(path: Path) -> SaveData | None:
             raw["version"] = 8
         if raw["version"] == 8:
             _from_version_8(raw)
+        if raw["version"] == 9:  # whoever has a garden needs no tutorial
+            raw["tutorial"] = ""
+            raw["version"] = 10
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]
@@ -110,6 +114,7 @@ def load(path: Path) -> SaveData | None:
             raw["resting"],
             Settings(**raw.get("settings", {})),
             _cat(raw["cat"]) if raw.get("cat") else None,
+            raw["tutorial"],
             raw["announced"],
         )
     except (ValueError, KeyError, TypeError):
@@ -191,13 +196,14 @@ def _from_version_8(raw: dict) -> None:
     garden = raw["garden"]
     experience = garden.pop("experience")
     past = [level for level in LEVELS if level[0] <= experience]
-    unlocked = [*FREE, *(p["species_id"] for p in garden["plants"])]
+    unlocked = ["pothos_golden", "spider_plant", "snake_plant", "plaster"]  # free at the time
+    unlocked += [p["species_id"] for p in garden["plants"]]
     if raw.get("settings", {}).get("background"):
         unlocked.append(raw["settings"]["background"])
     unlocked += [thing for _, things, _ in past for thing in things.split()]
     placed = Counter(f["kind"] for f in raw["furniture"])
     allowed = Counter(kind for _, _, kinds in past for kind in kinds.split())
-    points = max(FIRST_POINTS, experience - past[-1][0])
+    points = max(5.0, experience - past[-1][0])
     garden["collection"] = {
         "points": points,
         "unlocked": list(dict.fromkeys(unlocked)),

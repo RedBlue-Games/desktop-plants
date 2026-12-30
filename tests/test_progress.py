@@ -81,7 +81,7 @@ def test_old_gardens_keep_what_they_have(tmp_path):
     for thing in ("fiddle_leaf_fig", "bookcase", "brick"):
         assert mine.has(thing)
     assert not mine.has("kentia_palm")
-    assert mine.points >= progress.FIRST_POINTS
+    assert mine.points >= 5
     assert data.positions["b"] == [100, 196]
     assert "sconce" in [piece.kind for piece in data.furniture]  # it used to be painted on the wall
     assert data.cat.look.collar == "red"

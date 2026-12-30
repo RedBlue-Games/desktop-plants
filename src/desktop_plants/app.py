@@ -49,5 +49,6 @@ def main() -> None:
     desktop.enter()
     if desktop.debug and is_new:
         desktop.debug.start()
+    desktop.welcome()
     app.aboutToQuit.connect(desktop.leave)
     sys.exit(app.exec())

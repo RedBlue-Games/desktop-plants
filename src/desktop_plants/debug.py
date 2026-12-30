@@ -23,6 +23,10 @@ class Debug:
         """A new debug garden has everything, in the smallest size."""
         desktop = self.desktop
         desktop.set_size(2)
+        desktop.data.tutorial = ""
+        desktop.start_garden(
+            ["pothos_golden", "snake_plant", "spider_plant"], ["hanger", "stand", "shelf"]
+        )
         self.unlock_all()
         for kind in ("scratcher", "cat_step", "ball"):
             desktop.add_furniture(kind)
@@ -96,10 +100,11 @@ class Debug:
 
     def lock_all(self) -> None:
         """Back to the start of the progression, except for what is in use."""
-        desktop, fresh = self.desktop, progress.Collection()
+        desktop, fresh = self.desktop, progress.Collection(points=0)
         for piece in desktop.data.furniture:
             used = sum(p.kind == piece.kind for p in desktop.data.furniture)
             fresh.pieces[piece.kind] = max(used, fresh.pieces.get(piece.kind, 0))
+        fresh.unlocked += {plant.species_id for plant in desktop.garden.plants}
         desktop.garden.collection = fresh
         self.set_points(fresh.points)
 

@@ -11,14 +11,14 @@ from dataclasses import dataclass, field
 COUNTED = 4  # plants that count at the same time, so a small garden is enough
 WATERED, ROOTED = 1.0, 3.0
 USEFUL_BELOW = 0.5  # moisture under which watering helps
-FIRST_POINTS = 5.0  # enough for a first choice right away
+FIRST_POINTS = 25.0  # to choose the first plants and furniture with
 
 # About one point per healthy plant and day. A species or room is unlocked for good; furniture
 # is paid for by the piece.
 SPECIES = {
-    "pothos_golden": 0,
-    "spider_plant": 0,
-    "snake_plant": 0,
+    "pothos_golden": 3,
+    "spider_plant": 3,
+    "snake_plant": 3,
     "sweet_basil": 4,
     "monstera_deliciosa": 8,
     "mexican_snowball": 8,

@@ -39,6 +39,7 @@ from desktop_plants.plant_art import LARGE, Look, frame
 from desktop_plants.potting import PottingBench
 from desktop_plants.save import Cat, Settings
 from desktop_plants.species import all_species
+from desktop_plants.tutorial import CHOOSE, Tutorial
 
 POT_UP = ("", 0)  # the marker on a cutting that can be potted
 POT_HALF = 21  # art pixels that a small plant needs on each side
@@ -48,6 +49,7 @@ MARKER = 3  # art pixels, radius of a mark to click with a tool
 ROOM = "room"  # what things on a window sill of the room rest on
 FOLLOW_MS = 16
 TICK_MS = 1000
+TRAILING = ("pothos_golden", "spider_plant")  # look best in a hanger
 
 
 def enlarge(art: QPixmap, size: int) -> QPixmap:
@@ -184,9 +186,7 @@ class Desktop(QObject):
         self.debug = Debug(self) if debug else None
         self.save_path, self.speed = save_path, speed
         data = save.load(save_path)
-        self.data = data or save.SaveData(Garden(simulated_until=time.time()))
-        if data is None:
-            self._plant_starters()
+        self.data = data or save.SaveData(Garden(simulated_until=time.time()), tutorial=CHOOSE)
         for kind, count in Counter(piece.kind for piece in self.data.furniture).items():
             pieces = self.garden.collection.pieces
             pieces[kind] = max(count, pieces.get(kind, 0))
@@ -209,6 +209,7 @@ class Desktop(QObject):
         self.pictures: dict[str, PlantPicture] = {}
         self._build_items()
         self.book = GardenBook(self)
+        self.tutorial = Tutorial(self)
 
         self.tray = QSystemTrayIcon(self._icon())
         self.tray.setToolTip("Desktop Plants")
@@ -245,8 +246,16 @@ class Desktop(QObject):
             self.set_background(self.settings.background)
         self._fit_sills()
 
+    def welcome(self) -> None:
+        """Let a new player choose plants, or go on with the tutorial."""
+        if self.data.tutorial == CHOOSE:
+            self.open_book()
+        else:
+            self.tutorial.resume()
+
     def leave(self) -> None:
         self.put_back()
+        self.tutorial.pause()
         self.save()
         self._restore_wallpaper()
 
@@ -365,6 +374,7 @@ class Desktop(QObject):
         self.garden.water(plant)
         self.tick()
         self.save()
+        self.tutorial.did("water")
 
     def cut(self, plant: Plant, point: tuple[str, int]) -> Plant:
         cutting = self.garden.take_cutting(plant, *point, time.time())
@@ -435,6 +445,7 @@ class Desktop(QObject):
         if self.cat_life:
             self.cat_life.start() if visible else self.cat_life.stop()
         self._stack()
+        self.tutorial.resume()
 
     def set_behavior(self, *, locked: bool | None = None, on_top: bool | None = None) -> None:
         self.put_back()
@@ -770,12 +781,16 @@ class Desktop(QObject):
         effect.show()
         return True
 
+    def plant_top(self, plant: Plant) -> QPoint:
+        height = (frame(plant.species.habit).foot[1] - 13) * self.settings.size
+        return self.items[plant.id].foot_position() - QPoint(0, height)
+
     def say(self, plant: Plant, lines: list[str]) -> None:
-        size = self.settings.size
-        above = self.items[plant.id].foot_position() - QPoint(
-            0, (frame(plant.species.habit).foot[1] - 13) * size
-        )
-        self._show_bubble(lines, above)
+        self._show_bubble(lines, self.plant_top(plant))
+
+    def _look_at(self, plant: Plant) -> None:
+        self.say(plant, [plant.name, plant.status])
+        self.tutorial.did("look")
 
     def _show_bubble(self, lines: list[str], above: QPoint) -> None:
         if self.bubble:
@@ -786,7 +801,10 @@ class Desktop(QObject):
     # The book
 
     def open_book(self, tab: str = "plants", **chosen) -> None:
+        if self.data.tutorial == CHOOSE:
+            tab, chosen = "welcome", {}
         self.book.open_at(tab, **chosen)
+        self.tutorial.did("book")
 
     def _right_clicked(self, tab: str, **chosen) -> None:
         if self.held:
@@ -800,24 +818,32 @@ class Desktop(QObject):
 
     # Placement
 
-    def _plant_starters(self) -> None:
-        """A new garden: a hanging Pothos, a Snake Plant on a stand, a Spider Plant on a shelf."""
-        area = QGuiApplication.primaryScreen().availableGeometry()
-        size = self.settings.size
-        spots = {
-            "pothos_golden": ("hanger", -236, -230),
-            "snake_plant": ("stand", -165, -90),
-            "spider_plant": ("shelf", -105, -120),
-        }
-        for species_id, (kind, dx, dy) in spots.items():
-            plant, piece = self.garden.add(species_id, time.time()), Furniture(kind)
-            corner = QPoint(area.right() + dx * size, area.bottom() + dy * size)
-            surface = KINDS[kind].surfaces[0]
-            foot = corner + QPoint((surface.left + surface.right) // 2, surface.y) * size
-            self.data.furniture.append(piece)
-            self.data.resting[plant.id] = piece.id
-            self.data.positions[piece.id] = list(corner.toTuple())
-            self.data.positions[plant.id] = list(foot.toTuple())
+    def start_garden(self, species: list[str], kinds: list[str]) -> None:
+        """Pay for what a new player chose, and set it up: a plant on every piece it fits on."""
+        mine = self.garden.collection
+        for thing in [*species, *kinds]:
+            mine.get(thing)
+        self.data.announced = mine.points
+        for kind in kinds:
+            self.add_furniture(kind)
+        free = sorted(
+            (p for p in self.data.furniture if KINDS[p.kind].surfaces),
+            key=lambda piece: piece.kind != "hanger",  # for the first that trails
+        )
+        size, now = self.settings.size, time.time()
+        for species_id in sorted(species, key=lambda s: s not in TRAILING):
+            plant = self.garden.add(species_id, now, moisture=0.45)  # ready for a first watering
+            if free and frame(plant.species.habit) is not LARGE:
+                piece = free.pop(0)
+                surface = KINDS[piece.kind].surfaces[0]
+                middle = QPoint((surface.left + surface.right) // 2, surface.y) * size
+                spot = self.furniture_items[piece.id].pos() + middle
+                self.data.resting[plant.id] = piece.id
+                self.data.positions[plant.id] = list(spot.toTuple())
+            self._show_plant(plant)
+        self._settle()
+        self._stack()
+        self.save()
 
     def _all_items(self) -> list[DesktopItem]:
         return [*self.furniture_items.values(), *self.standing.values()]
@@ -926,7 +952,7 @@ class Desktop(QObject):
         half = LARGE_HALF if shape is LARGE else POT_HALF
         item = DesktopItem(shown.sprite, QPoint(*shape.foot) * size, size, half)
         item.on_press = lambda spot: self._plant_pressed(plant, spot)
-        item.on_click = lambda: self.say(plant, [plant.name, plant.status])
+        item.on_click = lambda: self._look_at(plant)
         item.on_right_click = lambda: self._right_clicked("plants", plant_id=plant.id)
         item.on_drop = lambda: self._dropped(plant.id)
         item.set_behavior(self.settings.locked, self.settings.on_top)
@@ -1033,6 +1059,7 @@ class Desktop(QObject):
         self._stack()
         self.save()
         self._relight(piece)
+        self.tutorial.did("move")
 
     def _plant_pressed(self, plant: Plant, spot: QPoint) -> bool:
         if not self.held:
@@ -1058,6 +1085,7 @@ class Desktop(QObject):
             self._settle()
         self._stack()
         self.save()
+        self.tutorial.did("move")
 
     # Menus
 

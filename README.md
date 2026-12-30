@@ -25,6 +25,8 @@ python dev.py setup
 python dev.py run
 ```
 
+On the first start you choose your plants and furniture, and a short tutorial shows the rest. You can skip it, or show it again from the book's settings page.
+
 - **Drag** plants, tools and furniture to move them. Pots and tools snap onto a surface close by.
 - **Click a tool** to pick it up, then click a plant. Right-click, or click where it stood, to put it back.
   - The **watering can** waters.
@@ -72,6 +74,7 @@ Development runs keep their save in `.dev-data/`. Delete that folder to start ov
 - `src/desktop_plants/outside.py`: what is seen through the windows
 - `src/desktop_plants/theme.py`: the tray menu
 - `src/desktop_plants/book.py`: the garden book
+- `src/desktop_plants/tutorial.py`: the first steps for new players
 - `src/desktop_plants/debug.py`: the debug page's shortcuts
 - `src/desktop_plants/sounds.py`: short synthesized sounds
 - `src/desktop_plants/save.py`: the save file

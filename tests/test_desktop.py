@@ -17,6 +17,10 @@ def desktop(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(backdrop, "current_wallpaper", lambda: wallpapers[-1])
     monkeypatch.setattr(backdrop, "set_wallpaper", lambda path: not wallpapers.append(path))
     desktop = Desktop(tmp_path / "garden.json")
+    desktop.data.tutorial = ""
+    desktop.start_garden(
+        ["pothos_golden", "snake_plant", "spider_plant"], ["hanger", "stand", "shelf"]
+    )
     for plant in desktop.garden.plants:
         for _ in range(35):
             plant.moisture = 0.7
@@ -46,7 +50,7 @@ def drag(item, by):
     mouse(item, QEvent.Type.MouseButtonRelease, start)
 
 
-def test_first_run_gives_each_starter_its_own_furniture(desktop):
+def test_a_new_garden_gives_each_plant_its_own_furniture(desktop):
     assert len(desktop.garden.plants) == 3
     assert len(set(desktop.data.resting.values())) == 3
 
@@ -74,6 +78,7 @@ def test_dropping_near_a_surface_snaps_and_away_detaches(desktop):
 def test_plants_can_stand_on_every_surface(desktop, kind):
     desktop.add_furniture(kind)
     piece = desktop.data.furniture[-1]
+    desktop.furniture_items[piece.id].move(20, 60)  # away from the other pieces
     plant_id = next(iter(desktop.items))
     for furniture_id, left, right, y in desktop._surfaces():
         if furniture_id == piece.id:
@@ -287,7 +292,9 @@ def test_a_wallpaper_changed_during_play_is_kept(desktop):
 def test_nothing_floats_in_a_room(desktop):
     desktop.add_furniture("table")
     plant_id = next(iter(desktop.items))
-    drag(desktop.items[plant_id], QPoint(200, -90))
+    desktop.items[plant_id].stand_at(QPoint(100, 200))
+    desktop._dropped(plant_id)
+    assert plant_id not in desktop.data.resting
     table = desktop.furniture_items[desktop.data.furniture[-1].id]
     table.move(table.x(), 20)
     desktop.set_background("brick")

@@ -14,6 +14,7 @@ def desktop(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(backdrop, "set_wallpaper", lambda path: not walls.append(path))
     desktop = Desktop(tmp_path / "garden.json", debug=True)
     desktop.debug.start()
+    assert not desktop.data.tutorial
     return desktop
 
 
@@ -23,7 +24,7 @@ def test_a_debug_garden_has_everything(desktop):
     desktop.debug.one_of_each()
     assert {p.species_id for p in desktop.garden.plants} == set(all_species())
     desktop.debug.lock_all()
-    assert desktop.garden.collection.points == progress.FIRST_POINTS
+    assert desktop.garden.collection.points == 0
     assert not desktop.garden.collection.has("brick")
 
 

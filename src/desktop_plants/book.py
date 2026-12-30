@@ -46,6 +46,11 @@ TABS = [
     ("settings", "Settings", "#74658f"),
 ]
 DEBUG_TAB = ("debug", "Debug", "#6b4128")
+# Offered to a new player; the rest is in the catalog
+FIRST_PIECES = (
+    ("shelf", "hanger", "stand", "stool"),
+    ("table", "long_shelf", "lamp", "rug", "ladder", "armchair"),
+)
 SIZES = {"Small": 2, "Medium": 3, "Large": 4}
 MAX_NAME = 28
 
@@ -74,6 +79,8 @@ class GardenBook(PixelWindow):
         self.kind = "shelf"  # of furniture
         self.wanted = ""  # a room that was clicked once
         self.draft = Cat("Mia")  # until one is adopted
+        self.picked: list[str] = []  # by a new player
+        self.welcome_step = 0
         self.turning = 0  # frames left of the page turn
         self.drawings: dict[object, QImage] = {}
         self.page_timer = QTimer(self, interval=40)
@@ -137,7 +144,9 @@ class GardenBook(PixelWindow):
     def compose(self, page: Page) -> None:
         self._cover(page)
         getattr(self, f"_{self.tab}_page")(page)
-        for i, (_, name, color) in enumerate(self.tabs):  # name the bookmark under the pointer
+        for i, (_, name, color) in enumerate(
+            self._shown_tabs()
+        ):  # name the bookmark under the pointer
             y = self.tab_top + i * self.tab_gap
             if self.pointer.x() >= 392 and y <= self.pointer.y() < y + 30:
                 page.box(326, y + 6, 62, 17, color)
@@ -149,8 +158,11 @@ class GardenBook(PixelWindow):
             page.fill(RIGHT - 8, TOP - 10, width, HEIGHT - 20, SHADE)
             page.fill(RIGHT - 8 + width, TOP - 10, 2, HEIGHT - 20, EDGE)
 
+    def _shown_tabs(self) -> list[tuple[str, str, str]]:
+        return [] if self.tab == "welcome" else self.tabs
+
     def _cover(self, page: Page) -> None:
-        for i, (tab, _, color) in enumerate(self.tabs):
+        for i, (tab, _, color) in enumerate(self._shown_tabs()):
             chosen = tab == self.tab
             y = self.tab_top + i * self.tab_gap
             hover = page.click(394, y, 28, 30, lambda tab=tab: self.go(tab))
@@ -214,6 +226,78 @@ class GardenBook(PixelWindow):
                 self.drawings.clear()
             self.drawings[key] = draw()
         return self.drawings[key]
+
+    # Welcome
+
+    def _welcome_page(self, page: Page) -> None:
+        """A new player chooses plants on the first spread and furniture on the second."""
+        left = progress.FIRST_POINTS - sum(progress.PRICES[thing] for thing in self.picked)
+        plants = [thing for thing in self.picked if thing in progress.SPECIES]
+        if self.welcome_step == 0:
+            everything = sorted(all_species(), key=progress.PRICES.get)
+            groups = everything[:4], everything[4:]
+            self._title(page, LEFT, "Welcome to your garden!")
+            words = f"You have {_points(int(progress.FIRST_POINTS))} to start with. "
+            words += "Choose your first plants. More points will come, and so can the others."
+            self._title(page, RIGHT, "Choose plants")
+        else:
+            groups = FIRST_PIECES
+            self._title(page, LEFT, "A place for them")
+            words = "Now some furniture, if you like. Plants can also stand on the floor. "
+            words += "Keep what is left for later."
+            self._title(page, RIGHT, "Choose furniture")
+        page.paragraph(LEFT, TOP + 16, PAGE, words)
+        self._right(page, RIGHT + PAGE - 20, TOP - 4, f"{int(left)} left", "#be772b", bold=True)
+        for x, top, group in ((LEFT, 94, groups[0]), (RIGHT, 32, groups[1])):
+            for i, thing in enumerate(group):
+                self._offer_first(page, x + i % 2 * 87, top + i // 2 * 65, thing, left)
+        if self.welcome_step == 0:
+            if plants:
+                go_on = RIGHT + PAGE - 104
+                page.button(go_on, 229, "Next: furniture", self._next, width=104, color=LEAF_LIGHT)
+            else:
+                page.text(RIGHT, 230, "Pick at least one plant.", FADED)
+        else:
+            page.button(RIGHT, 229, "Back", self._next)
+            page.button(
+                RIGHT + PAGE - 104, 229, "Start my garden", self._begin, width=104, color=LEAF_LIGHT
+            )
+
+    def _offer_first(self, page: Page, x: int, y: int, thing: str, left: float) -> None:
+        price, picked = progress.PRICES[thing], thing in self.picked
+        can = picked or price <= left
+        hover = can and page.click(x, y, 84, 62, lambda: self._pick(thing))
+        page.box(x, y, 84, 62, SHADE if hover else "#fdf6e3", LEAF if picked else EDGE)
+        if picked:
+            page.box(x + 1, y + 1, 82, 60, SHADE if hover else "#fdf6e3", LEAF)
+        if thing in progress.SPECIES:
+            name, picture = all_species()[thing].name, self._species_picture(thing)
+        else:
+            name, picture = KINDS[thing].name, self._piece_picture(thing)
+        page.picture(picture, x + 3, y + 3, 78, 32)
+        if QFontMetrics(font()).horizontalAdvance(name) > 82:
+            name = name.split(" ", 1)[1]  # "Bird of Paradise" is clear enough here
+        page.centered(x + 1, y + 35, 82, name, color=INK if can else FADED)
+        words = "Chosen" if picked else _points(price)
+        color = LEAF_DARK if picked else "#be772b" if can else FADED
+        page.centered(x, y + 47, 84, words, color=color, bold=picked)
+
+    def _pick(self, thing: str) -> None:
+        if thing in self.picked:
+            self.picked.remove(thing)
+        else:
+            self.picked.append(thing)
+
+    def _next(self) -> None:
+        self.welcome_step = 1 - self.welcome_step
+        self.desktop.sound("page")
+
+    def _begin(self) -> None:
+        plants = [thing for thing in self.picked if thing in progress.SPECIES]
+        self.close()
+        self.tab = "plants"
+        self.desktop.start_garden(plants, [t for t in self.picked if t in progress.FURNITURE])
+        self.desktop.tutorial.start()
 
     # My plants
 
@@ -730,6 +814,7 @@ class GardenBook(PixelWindow):
                 x, y + 97, name, lambda size=size: desktop.set_size(size), color=color
             )
         page.button(LEFT, y + 126, "Bring my tools here", desktop.fetch_tools)
+        page.button(LEFT, y + 148, "Show the tutorial", desktop.tutorial.start)
         page.button(LEFT, 226, "Leave the garden", QGuiApplication.quit, color="#e8b7a4")
 
         self._title(page, RIGHT, "How to garden")
