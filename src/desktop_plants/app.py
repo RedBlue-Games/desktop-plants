@@ -15,9 +15,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="desktop-plants")
     parser.add_argument("--data-dir", type=Path, help="where to keep the save and log")
     parser.add_argument("--speed", type=float, default=1.0, help="simulation speed (1 = real time)")
-    parser.add_argument(
-        "--debug", action="store_true", help="a separate garden with everything unlocked"
-    )
+    parser.set_defaults(debug=False)
+    if not getattr(sys, "frozen", False):  # the download for players doesn't have it
+        parser.add_argument(
+            "--debug", action="store_true", help="a separate garden with everything unlocked"
+        )
     args = parser.parse_args()
     if args.speed <= 0:
         parser.error("--speed must be above 0")
