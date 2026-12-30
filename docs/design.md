@@ -9,7 +9,7 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 - Growth is a little faster than nature: a healthy Pothos shows its first change after a day and is lush in about 18 days. Other species scale from that.
 - Neglected plants pause and wilt. They never die, and they recover after watering.
 - Do things with tools in the garden, and look things up in the book. No system-style menus or dialogs, except the tray menu.
-- New species, furniture and rooms open up with experience. It comes from healthy plants over time (up to four count), watering that was needed, and rooted cuttings. It is never lost or spent, no day matters more than another, and whatever a player owns stays theirs. The steps are in `progress.py`. Furniture is limited too: one of each basic piece at first, more copies later, no limit after the last step.
+- New species, furniture and rooms open up with experience. It comes from healthy plants over time (up to four count), watering that was needed, and rooted cuttings. It is never lost or spent, no day matters more than another, and whatever a player owns stays theirs. Players see the steps as levels, and the book's progress page says what gives points and what comes next. The steps are in `progress.py`. Furniture is limited too: one of each basic piece at first, more copies later, no limit after the last step.
 - The cat is company, not a chore: no hunger, no mess, and it never harms a plant. It chooses what to do at random and rests most of the time.
 - No coins, streaks, daily rewards or energy.
 - Propagation is the signature mechanic: cut, root in water, pot, and remember the parent.

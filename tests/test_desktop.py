@@ -2,7 +2,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent
 
-from desktop_plants import autostart, backdrop, furniture, pixelui, sounds, tools
+from desktop_plants import autostart, backdrop, furniture, pixelui, progress, sounds, tools
 from desktop_plants.book import TABS
 from desktop_plants.desktop import Desktop
 from desktop_plants.furniture import KINDS
@@ -467,3 +467,25 @@ def test_the_catalog_shows_every_pixel_of_a_piece(desktop):
     page.painter.end()
     _, shown = page.details[0]
     assert shown.height() >= KINDS["bookcase"].height - 2
+
+
+def test_everything_can_be_put_away_at_once(desktop):
+    desktop.garden.experience = 0
+    plants = len(desktop.garden.plants)
+    desktop.open_book("furniture")
+    desktop.book._ask_remove()
+    assert desktop.data.furniture  # it asks first
+    desktop.book._store()
+    assert not desktop.data.furniture and not desktop.furniture_items
+    assert not desktop.data.resting
+    assert len(desktop.garden.plants) == plants
+    assert desktop.stock("shelf") == 1
+
+
+@pytest.mark.parametrize("step", range(len(progress.STEPS)))
+def test_the_progress_page_opens_at_every_level(desktop, step):
+    desktop.garden.experience = progress.STEPS[step].at
+    desktop.open_book("progress")
+    desktop.book.turning = 0
+    desktop.book.refresh()
+    assert progress.level(progress.STEPS[step].things[0]) <= step + 1

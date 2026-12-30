@@ -54,6 +54,11 @@ def needed(thing: str) -> float:
     return next(step.at for step in STEPS if thing in step.things)
 
 
+def level(thing: str) -> int:
+    """The level that opens something, counted from 1 as players see it."""
+    return reached(needed(thing)) + 1
+
+
 def is_open(thing: str, experience: float) -> bool:
     return experience >= needed(thing)
 

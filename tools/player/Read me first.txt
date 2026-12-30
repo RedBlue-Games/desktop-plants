@@ -1,0 +1,18 @@
+DESKTOP PLANTS
+
+1. Extract the whole zip first. The game can't run from inside it.
+2. Open the "Desktop Plants" folder and start "Desktop Plants.exe".
+
+Windows may say it protected your PC, because the game is new and not signed.
+If you got it from github.com/RedBlue-Games/desktop-plants, choose "More info",
+then "Run anyway".
+
+Click the green book on your desktop for your plants, furniture, rooms and the
+Progress page. To leave, use "Leave the garden" on the book's settings page, or
+the plant icon next to the clock.
+
+Your garden is saved in your Windows user folder, not here. To update the game,
+leave it, delete this folder and extract the new one. Your plants will be waiting.
+
+To remove the game, first turn off "Start with Windows" in the book's settings,
+then delete this folder.

@@ -1,0 +1,24 @@
+# Push a tag such as v0.1.0 to get a draft release with the Windows download.
+# Nobody else sees it until you press "Publish release" on GitHub.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python dev.py setup
+      - run: python dev.py check
+      - run: python dev.py build
+      - run: gh release create $env:GITHUB_REF_NAME dist/desktop-plants-windows.zip --draft --verify-tag --generate-notes --title "Desktop Plants $env:GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -14,9 +14,11 @@ Each picture shows growth over time, then thirst and pruning, then a cutting goi
 
 ![A room with plants and a cat](docs/art/scene.png)
 
-## Run it
+## Play
 
-You need Windows and Python 3.11 or newer.
+The first Windows download will appear under [Releases](https://github.com/RedBlue-Games/desktop-plants/releases). Extract the zip and start `Desktop Plants.exe`; nothing needs installing.
+
+To run it from source you need Windows and Python 3.11 or newer.
 
 ```powershell
 python dev.py setup
@@ -33,7 +35,7 @@ python dev.py run
 - **Right-click** a plant or furniture to open its page in the **garden book**, or click the book itself. It holds your plants, the species, furniture, rooms and settings.
 - **Quit** on the book's settings page or from the tray icon.
 
-- **New things** appear in the book as your garden thrives: species, furniture and rooms. Healthy plants, watering that was needed and rooted cuttings all help. Nothing is ever lost, however long you are away.
+- **Levels** open new species, furniture and rooms. The book's progress page shows what gives points and what comes next. There is no money: whatever is open is free, and furniture you put away goes back in stock. Nothing is ever lost, however long you are away.
 - **Adopt a cat** on the book's cat page and choose its fur, markings, eyes and collar. It naps, climbs, grooms and plays on its own and needs no care. Click to pet it, drag to carry it. Cat furniture and a ball are in the catalog.
 
 Rooms have their own windows, with sills for plants, and the light follows the time of day. After sunset your lamps light the room from wherever you put them. Curtains are optional, on the book's room page. Lamps, pictures and rugs move like any other furniture. They replace your Windows wallpaper while the game is open. You get your own back when you leave. A slideshow has to be turned on again in Windows settings.
@@ -46,6 +48,8 @@ Rooms have their own windows, with sills for plants, and the light follows the t
 | `python dev.py check` | Lint, formatting and tests, as in CI |
 | `python dev.py format` | Fix lint and formatting |
 | `python dev.py build` | Make a standalone Windows app in `dist/` |
+
+To release a version, set it in `pyproject.toml` and push a tag such as `v0.1.0`. GitHub builds the download and leaves it as a draft to publish.
 
 Development runs keep their save in `.dev-data/`. Delete that folder to start over.
 

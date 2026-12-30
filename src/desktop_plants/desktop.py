@@ -281,7 +281,7 @@ class Desktop(QObject):
         more = [f"and {len(names) - 3} more"] if len(names) > 3 else []
         shelf = self.tool_items[tools.BOOK]
         self._show_bubble(
-            ["New in the garden book", *names[:3], *more],
+            [f"Level {now + 1}! New in the book:", *names[:3], *more],
             shelf.foot_position() - QPoint(0, 50 * self.settings.size),
         )
         self.sound("page")
@@ -390,6 +390,19 @@ class Desktop(QObject):
         self._settle()
         self.save()
         self._relight(piece)
+
+    def store_furniture(self) -> None:
+        """Put every piece away at once. Plants stay where they are, or drop to the floor."""
+        pieces, self.data.furniture = self.data.furniture, []
+        self.data.resting = {}
+        for piece in pieces:
+            self._discard(self.furniture_items.pop(piece.id))
+        if self.cat_life:
+            self.cat_life.play(iter(()))
+        self._settle()
+        self.save()
+        if any(KINDS[piece.kind].glow for piece in pieces):
+            self._paint_again()
 
     def set_visible(self, visible: bool) -> None:
         self.visible = visible

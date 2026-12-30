@@ -1,6 +1,7 @@
 """Build dist/Desktop Plants/ and a zip of it. Run through: python dev.py build"""
 
 import shutil
+import sys
 from pathlib import Path
 
 import PyInstaller.__main__
@@ -32,7 +33,9 @@ PyInstaller.__main__.run(
         f"--specpath={ROOT / 'build'}",
     ]
 )
-shutil.copy(ROOT / "LICENSE", ROOT / "dist" / NAME)
 dist = ROOT / "dist"
+shutil.copy(ROOT / "LICENSE", dist / NAME / "LICENSE.txt")
+shutil.copytree(ROOT / "tools" / "player", dist / NAME, dirs_exist_ok=True)
+shutil.copy(Path(sys.base_prefix) / "LICENSE.txt", dist / NAME / "licenses" / "Python.txt")
 archive = shutil.make_archive(str(dist / "desktop-plants-windows"), "zip", dist, NAME)
 print(f"{archive}: {Path(archive).stat().st_size / 1e6:.0f} MB")
