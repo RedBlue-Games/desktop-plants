@@ -50,8 +50,9 @@ Lessons from other pixel artists, with sources, are in the [art guide](art-guide
 Larger pixel art with individually recognizable stems and leaves, so pruning can target them. Integer scaling only.
 
 - **One style: a storybook room, made the way the plants are.** Solid, rounded shapes in four tones, a dark outline in the object's own color, light from the upper left. Warm wood, wool, rope and paper; muted walls so that plants glow. Nothing cute for its own sake: no hearts, no pastels, no faces on objects.
-- **Light makes it cozy:** `backdrop.py` paints with ramps and moves along them where light falls. By day the sun reaches the floor; after sunset the room is dim and the player's own lamps light it, wherever they stand or hang.
+- **Light makes it cozy:** `backdrop.py` paints with ramps and moves along them where light falls. By day the sun reaches the floor; after sunset the room is dim and the player's own lamps light it, wherever they stand or hang. Lamplight is one weak, smooth glow without rings or edges.
 - **A room is only the building,** with curtains as an option. Everything else, including lamps, pictures and rugs, is furniture that can be moved.
+- **Pictures in the book keep every pixel.** What doesn't fit at the page's size is drawn with the finer screen pixels, never by dropping pixels.
 - **One scale:** 2 art pixels are 1 cm. Measure the real object before drawing it.
 - **One palette:** [Apollo](https://lospec.com/palette-list/apollo) by AdamCYounis. `palette.py` maps every color to the nearest palette color. Never paint around it. Only contact shadows are see-through.
 - **Clean lines:** `craft.py` holds the rules. Lines climb in even steps, single stray pixels join their neighbors, and outlines are a dark shade of what they surround, lighter toward the light. Thin leaves get a shadow below instead of an outline. Sources: the [Pixel Joint tutorial](https://gwern.net/doc/www/pixeljoint.com/ddfba8b00ecdc232df4936b61575ca99d5aba345.html) and Lospec on [colored outlines](https://lospec.com/articles/pixel-art-outlines-part-2-using-color).

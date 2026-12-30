@@ -2,7 +2,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent
 
-from desktop_plants import autostart, backdrop, sounds, tools
+from desktop_plants import autostart, backdrop, furniture, pixelui, sounds, tools
 from desktop_plants.book import TABS
 from desktop_plants.desktop import Desktop
 from desktop_plants.furniture import KINDS
@@ -450,3 +450,20 @@ def test_curtains_are_optional(desktop):
     assert not desktop.settings.curtains
     desktop.set_curtains(True)
     assert QImage(path) != bare
+
+
+def test_lamplight_fades_without_an_edge(desktop):
+    scene = backdrop.Scene(400, 300, 260)
+    glow = backdrop._glow(scene, (backdrop.Light(200, 120, 150),))
+    scene.painter.end()
+    strength = [glow.pixelColor(x, 120).alpha() for x in range(200, 352)]
+    assert strength[0] > 100 and strength[-1] == 0
+    assert all(0 <= a - b <= 4 for a, b in zip(strength, strength[1:], strict=False))
+
+
+def test_the_catalog_shows_every_pixel_of_a_piece(desktop):
+    page = pixelui.Page(100, 100, QPoint())
+    page.picture(furniture.draw("bookcase", "oak"), 0, 0, 80, 85)
+    page.painter.end()
+    _, shown = page.details[0]
+    assert shown.height() >= KINDS["bookcase"].height - 2

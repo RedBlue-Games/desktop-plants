@@ -33,6 +33,7 @@ from desktop_plants.species import all_species
 WIDTH, HEIGHT = 422, 256
 LEFT, RIGHT, TOP, PAGE = 20, 210, 18, 172  # page corners and text width
 ROWS = 13
+CATALOG = 4  # pieces of furniture on a page
 TABS = [
     ("plants", "Plants", "#4d8f45"),
     ("species", "Species", "#b9573c"),
@@ -136,6 +137,7 @@ class GardenBook(PixelWindow):
         if self.turning > 0:
             width = round((PAGE + 18) * self.turning / 5)
             page.hits.clear()
+            page.details = [d for d in page.details if d[0].x() < (RIGHT - 8) * self.scale]
             page.fill(RIGHT - 8, TOP - 10, width, HEIGHT - 20, SHADE)
             page.fill(RIGHT - 8 + width, TOP - 10, 2, HEIGHT - 20, EDGE)
 
@@ -380,27 +382,29 @@ class GardenBook(PixelWindow):
 
     def _furniture_page(self, page: Page) -> None:
         self._title(page, LEFT, "Catalog")
-        for i, (kind, shape) in enumerate(list(KINDS.items())[self.first_row :][:8]):
-            x, y = LEFT + i % 2 * 88, TOP + 16 + i // 2 * 53
+        for i, (kind, shape) in enumerate(list(KINDS.items())[self.first_row :][:CATALOG]):
+            x, y = LEFT + i % 2 * 88, TOP + 16 + i // 2 * 106
             is_open = self._open(kind)
             left = self.desktop.stock(kind)
             used_up = is_open and left == 0  # a click shows the one in use
             act = self._show_kind if used_up else self._buy
-            hover = is_open and page.click(x, y, 84, 50, lambda act=act, kind=kind: act(kind))
-            page.box(x, y, 84, 50, SHADE if hover else "#fdf6e3", EDGE)
+            hover = is_open and page.click(x, y, 84, 103, lambda act=act, kind=kind: act(kind))
+            page.box(x, y, 84, 103, SHADE if hover else "#fdf6e3", EDGE)
             drawing = self._drawing(("piece", kind), lambda kind=kind: furniture.draw(kind, "oak"))
             if not is_open:
                 drawing = self._drawing(
                     ("piece", kind, 0), lambda drawing=drawing: _shadow(drawing)
                 )
-            page.picture(drawing, x + 2, y + 2, 80, 32)
+            page.picture(drawing, x + 2, y + 2, 80, 85)
             color = LEAF_DARK if hover else INK if is_open and not used_up else FADED
-            page.centered(x, y + 35, 84, "In use" if used_up and hover else shape.name, color=color)
+            page.centered(x, y + 88, 84, "In use" if used_up and hover else shape.name, color=color)
             if is_open and left:
                 page.text(x + 74, y + 1, str(left), LEAF_DARK, bold=True)
 
-        words, by = ("Back", -8) if self.first_row else ("More", 8)
-        page.button(LEFT + PAGE - 46, TOP - 8, words, lambda: self._scroll(by), width=44)
+        if self.first_row:
+            page.button(LEFT + PAGE - 92, TOP - 8, "Back", lambda: self._scroll(-CATALOG), width=44)
+        if self.first_row + CATALOG < len(KINDS):
+            page.button(LEFT + PAGE - 46, TOP - 8, "More", lambda: self._scroll(CATALOG), width=44)
 
         self._title(page, RIGHT, "In my garden")
         pieces = self.desktop.data.furniture
@@ -551,13 +555,13 @@ class GardenBook(PixelWindow):
                 ("scene", name, self.desktop.sky, curtains),
                 lambda name=name: (
                     backdrop.draw(name, 670, 434, 390, self.desktop.sky, curtains=curtains)
-                    .copy(0, 36, 670, 225)
-                    .scaled(134, 45)
+                    .copy(67, 90, 536, 180)
+                    .scaled(268, 90, mode=Qt.TransformationMode.SmoothTransformation)
                 ),
             )
             if not is_open:
                 image = self._drawing(("scene", name, 0), lambda image=image: _shadow(image))
-            page.painter.drawImage(x + 3, y + 3, image)
+            page.picture(image, x + 3, y + 3, 134, 45)
             color = "#ffffff" if chosen else INK if is_open else FADED
             page.centered(x, y + 48, 140, title, color=color)
         if self.desktop.settings.background:

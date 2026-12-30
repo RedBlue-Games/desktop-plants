@@ -15,12 +15,13 @@ from itertools import groupby
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
-from PySide6.QtGui import QBrush, QImage, QPainter, QPolygon, QRegion
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPolygon, QRadialGradient, QRegion
 
 from desktop_plants import palette
 
 SUPPORTED = sys.platform == "win32"
 FILE_NAME = "background.png"
+GLOW = 0.6  # how much a lamp brightens the wall right behind it
 FLOOR = 44  # art pixels of floor that stay visible above the taskbar
 
 Ramp = tuple[str, ...]
@@ -459,6 +460,22 @@ def _mask(scene: Scene, ovals: list[tuple], patches: list[QPolygon]) -> QImage:
     return mask
 
 
+def _glow(scene: Scene, lights: tuple[Light, ...]) -> QImage:
+    """How strongly lamps light each spot: soft, without an edge, and never at full strength."""
+    mask = QImage(scene.width, scene.height, QImage.Format.Format_ARGB32_Premultiplied)
+    mask.fill(0)
+    painter = QPainter(mask)
+    for lamp in lights:
+        fade = QRadialGradient(lamp.x, lamp.y, lamp.reach)
+        for i in range(11):
+            strength = GLOW * (1 - (i / 10) ** 2) ** 2
+            fade.setColorAt(i / 10, QColor.fromRgbF(0, 0, 0, strength))
+        size = 2 * lamp.reach
+        painter.fillRect(QRectF(lamp.x - lamp.reach, lamp.y - lamp.reach, size, size), fade)
+    painter.end()
+    return mask
+
+
 def _sunlight(glass: list[Opening], floor: int, height: int) -> list[QPolygon]:
     """The panes, as the sun throws them on the floor."""
     patches = []
@@ -490,11 +507,6 @@ def draw(
     steps = [(base - 1, [], []), (base, [below_ceiling], [])]
     if sky in ("dawn", "day"):
         steps.append((1, [], _sunlight(openings(name, width, floor), floor, height)))
-    else:
-        for level, share in ((-1, 1.0), (0, 0.66), (1, 0.33)):
-            if level > base:
-                reach = [(a.x, a.y, a.reach * share, a.reach * share * 0.92) for a in lights]
-                steps.append((level, reach, []))
     result = None
     for level, ovals, patches in steps:
         if result and not ovals and not patches:
@@ -508,6 +520,13 @@ def draw(
         scene.painter.drawImage(0, 0, _mask(scene, ovals, patches))
         scene.painter.end()
         result.painter.drawImage(0, 0, scene.image)
+    if lights and sky in ("dusk", "night"):
+        lit = Scene(width, height, floor, base + 2, curtains)
+        SCENES[name][1](lit)
+        lit.painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+        lit.painter.drawImage(0, 0, _glow(lit, lights))
+        lit.painter.end()
+        result.painter.drawImage(0, 0, lit.image)
     _view(result, result.panes, sky)
     result.painter.end()
     return result.image.convertToFormat(QImage.Format.Format_RGB32)

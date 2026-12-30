@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QFont, QFontMetrics, QImage, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import QWidget
 
@@ -25,27 +25,15 @@ def font(bold: bool = False, italic: bool = False) -> QFont:
     return chosen
 
 
-_fitted: dict[tuple[int, int, int], QImage] = {}  # pictures already cropped and shrunk
-
-
-def halved(image: QImage) -> QImage:
-    """Half the size, keeping a middle tone of each four pixels."""
-    small = QImage(image.width() // 2, image.height() // 2, QImage.Format.Format_ARGB32)
-    small.fill(0)
-    for y in range(small.height()):
-        for x in range(small.width()):
-            four = [image.pixelColor(2 * x + i % 2, 2 * y + i // 2) for i in range(4)]
-            solid = [color for color in four if color.alpha() == 255]
-            if solid:
-                solid.sort(key=lambda color: color.lightness())
-                small.setPixelColor(x, y, solid[len(solid) // 2])
-    return small
+_cropped: dict[int, QImage] = {}  # pictures without their empty border
 
 
 class Page:
     """One frame being painted. Remembers which areas can be clicked."""
 
-    def __init__(self, width: int, height: int, pointer: QPoint):
+    def __init__(self, width: int, height: int, pointer: QPoint, scale: int = 2):
+        self.scale = scale
+        self.details: list[tuple[QPoint, QImage]] = []  # in screen pixels, on top of the rest
         self.image = QImage(width, height, QImage.Format.Format_ARGB32)
         self.image.fill(0)
         self.painter = QPainter(self.image)
@@ -126,24 +114,25 @@ class Page:
             self.fill(x + 2 + i * 5, y + 2, 4, 4, color if i < round(level * 16) else SHADE)
 
     def picture(self, image: QImage, x: int, y: int, width: int, height: int) -> None:
-        """Center an image in an area, cropping its empty border and halving it if too big."""
-        key = (image.cacheKey(), width, height)
-        if key not in _fitted:
-            if len(_fitted) > 80:
-                _fitted.clear()
-            _fitted[key] = self._fit(image, width, height)
-        image = _fitted[key]
-        self.painter.drawImage(
-            x + (width - image.width()) // 2, y + (height - image.height()) // 2, image
-        )
-
-    @staticmethod
-    def _fit(image: QImage, width: int, height: int) -> QImage:
-        solid = QRegion(QPixmap.fromImage(image).mask()).boundingRect()
-        image = image.copy(solid) if solid.isValid() else image
-        while image.width() > width or image.height() > height:
-            image = halved(image)
-        return image
+        """Center a picture in an area, as large as fits. One that is too big for the page's own
+        pixels uses the finer pixels of the screen, so it keeps all its detail."""
+        key = image.cacheKey()
+        if key not in _cropped:
+            if len(_cropped) > 80:
+                _cropped.clear()
+            solid = QRegion(QPixmap.fromImage(image).mask()).boundingRect()
+            _cropped[key] = image.copy(solid) if solid.isValid() else image
+        image = _cropped[key]
+        room = QSize(width, height) * self.scale
+        times = min(room.width() // image.width(), room.height() // image.height(), self.scale)
+        if times:
+            image = image.scaled(image.size() * times)
+        else:  # a little smaller than life; blended, because dropped pixels would leave gaps
+            smooth = Qt.TransformationMode.SmoothTransformation
+            image = image.scaled(room, Qt.AspectRatioMode.KeepAspectRatio, smooth)
+        corner = QPoint(x, y) * self.scale
+        corner += QPoint(room.width() - image.width(), room.height() - image.height()) / 2
+        self.details.append((corner, image))
 
 
 class PixelWindow(QWidget):
@@ -165,11 +154,15 @@ class PixelWindow(QWidget):
         raise NotImplementedError
 
     def refresh(self) -> None:
-        page = Page(self.art_width, self.art_height, self.pointer)
+        page = Page(self.art_width, self.art_height, self.pointer, self.scale)
         self.compose(page)
         page.painter.end()
         self.hits = page.hits
         self.shown = QPixmap.fromImage(page.image.scaled(self.size()))
+        painter = QPainter(self.shown)
+        for corner, image in page.details:
+            painter.drawImage(corner, image)
+        painter.end()
         self.update()
 
     def _hit(self) -> int:
