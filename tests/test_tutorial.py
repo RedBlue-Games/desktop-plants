@@ -2,9 +2,10 @@ import json
 
 import pytest
 from PySide6.QtCore import QPoint
+from PySide6.QtGui import QFont
 from test_desktop import click, drag, finish_effects, take
 
-from desktop_plants import autostart, backdrop, progress, save, sounds, tools
+from desktop_plants import autostart, backdrop, book, progress, save, sounds, tools
 from desktop_plants.desktop import Desktop
 
 
@@ -115,3 +116,10 @@ def test_old_gardens_get_no_tutorial(new):
     del raw["tutorial"]
     new.save_path.write_text(json.dumps(raw), encoding="utf-8")
     assert save.load(new.save_path).tutorial == ""
+
+
+def test_the_welcome_page_works_with_a_much_wider_font(new, monkeypatch):
+    monkeypatch.setattr(book, "font", lambda *style, **more: QFont("Tahoma", 40))
+    new.welcome()
+    new.book.welcome_step = 1
+    new.book.refresh()

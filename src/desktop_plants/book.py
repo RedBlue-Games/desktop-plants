@@ -276,7 +276,7 @@ class GardenBook(PixelWindow):
             name, picture = KINDS[thing].name, self._piece_picture(thing)
         page.picture(picture, x + 3, y + 3, 78, 32)
         if QFontMetrics(font()).horizontalAdvance(name) > 82:
-            name = name.split(" ", 1)[1]  # "Bird of Paradise" is clear enough here
+            name = name.split(" ", 1)[-1]  # "Bird of Paradise" is clear enough here
         page.centered(x + 1, y + 35, 82, name, color=INK if can else FADED)
         words = "Chosen" if picked else _points(price)
         color = LEAF_DARK if picked else "#be772b" if can else FADED
