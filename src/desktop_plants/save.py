@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -10,15 +11,28 @@ from desktop_plants.botany import Shoot
 from desktop_plants.cat_art import CatLook
 from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
-from desktop_plants.progress import needed, reached
+from desktop_plants.progress import FIRST_POINTS, FREE, Collection
 
-VERSION = 8
+VERSION = 9
 # Version 5 made furniture life-size. How far each corner moves so that feet stay on the floor
 # and the window sill stays where it was, in art pixels.
 GROWN = {"stand": (0, -26), "stool": (0, -24), "table": (0, -36), "window": (-12, -38)}
 # Version 7 took these out of the rooms and made some furniture taller
 MOVED_OUT = ("sconce", "sconce", "fern_print", "hills_picture", "fairy_lights", "rug")
 TALLER = {"bookcase": 2, "cat_house": 8, "cat_bed": 2, "cat_step": 0}
+# Versions 7 and 8 had levels: the experience each took, what it unlocked, and furniture pieces
+LEVELS = (
+    (0, "pothos_golden spider_plant snake_plant plaster striped",
+     "shelf stand hanger table lamp fern_print cat_bed box ball"),
+    (3, "sweet_basil", "stool sconce rug"),
+    (8, "monstera_deliciosa", "long_shelf hills_picture stand"),
+    (16, "mexican_snowball brick", "shelf sconce cat_step scratcher"),
+    (28, "rubber_plant", "armchair fairy_lights hanger stool"),
+    (44, "fiddle_leaf_fig morning", "ladder shelf lamp cat_step"),
+    (64, "", "bookcase ship_picture cat_house table sconce"),
+    (90, "giant_strelitzia night", "cat_tree long_shelf hanger stand"),
+    (120, "kentia_palm greenhouse", ""),
+)  # fmt: skip
 log = logging.getLogger(__name__)
 
 
@@ -48,7 +62,7 @@ class SaveData:
     resting: dict[str, str] = field(default_factory=dict)  # plant or tool -> furniture id
     settings: Settings = field(default_factory=Settings)
     cat: Cat | None = None
-    announced: int = 0  # the last step of progress.py that the player was told about
+    announced: float = FIRST_POINTS  # the player knows what these points can unlock
 
 
 def store(path: Path, data: SaveData) -> None:
@@ -80,6 +94,8 @@ def load(path: Path) -> SaveData | None:
             _from_version_6(raw)
         if raw["version"] == 7:  # curtains became optional; Settings fills in the choice
             raw["version"] = 8
+        if raw["version"] == 8:
+            _from_version_8(raw)
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]
@@ -88,7 +104,7 @@ def load(path: Path) -> SaveData | None:
         if any(f.kind not in KINDS for f in furniture):
             raise ValueError("unknown furniture")
         return SaveData(
-            Garden(garden["simulated_until"], plants, garden["experience"]),
+            Garden(garden["simulated_until"], plants, Collection(**garden["collection"])),
             raw["positions"],
             furniture,
             raw["resting"],
@@ -157,8 +173,8 @@ def _from_version_6(raw: dict) -> None:
         owned.add(settings["background"])
         raw["furniture"] += [{"kind": kind} for kind in MOVED_OUT]
     grown = sum(plant.get("growth_days", 0) for plant in garden["plants"])
-    garden["experience"] = max([grown, *map(needed, owned)])
-    raw["announced"] = reached(garden["experience"])
+    levels = [at for at, unlocked, pieces in LEVELS if owned & {*unlocked.split(), *pieces.split()}]
+    garden["experience"] = max([grown, *levels])
     for piece in raw["furniture"]:
         if piece.get("id") in raw["positions"]:
             raw["positions"][piece["id"]][1] -= TALLER.get(piece["kind"], 0) * settings.get(
@@ -167,3 +183,25 @@ def _from_version_6(raw: dict) -> None:
     if raw.get("cat") and raw["cat"]["look"].get("collar") == "pink":
         raw["cat"]["look"]["collar"] = "red"
     raw["version"] = 7
+
+
+def _from_version_8(raw: dict) -> None:
+    """Levels became points to spend. What the levels had opened stays, and what was left over
+    toward the next level can be spent."""
+    garden = raw["garden"]
+    experience = garden.pop("experience")
+    past = [level for level in LEVELS if level[0] <= experience]
+    unlocked = [*FREE, *(p["species_id"] for p in garden["plants"])]
+    if raw.get("settings", {}).get("background"):
+        unlocked.append(raw["settings"]["background"])
+    unlocked += [thing for _, things, _ in past for thing in things.split()]
+    placed = Counter(f["kind"] for f in raw["furniture"])
+    allowed = Counter(kind for _, _, kinds in past for kind in kinds.split())
+    points = max(FIRST_POINTS, experience - past[-1][0])
+    garden["collection"] = {
+        "points": points,
+        "unlocked": list(dict.fromkeys(unlocked)),
+        "pieces": dict(placed | allowed),  # the larger number of each
+    }
+    raw["announced"] = points
+    raw["version"] = 9

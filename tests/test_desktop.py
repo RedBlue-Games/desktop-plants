@@ -2,7 +2,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent
 
-from desktop_plants import autostart, backdrop, furniture, pixelui, progress, sounds, tools
+from desktop_plants import autostart, backdrop, furniture, pixelui, sounds, tools
 from desktop_plants.book import TABS
 from desktop_plants.desktop import Desktop
 from desktop_plants.furniture import KINDS
@@ -412,35 +412,41 @@ def test_lamps_light_the_room_where_they_hang(desktop):
     assert desktop.light_timer.isActive()
 
 
-def test_the_player_hears_once_about_new_things(desktop):
-    desktop.garden.experience = 9
+def test_the_player_hears_once_about_what_is_within_reach(desktop):
+    desktop.bubble = None
+    desktop.data.announced = 5
+    desktop.garden.collection.points = 9
     desktop.tick()
-    assert "Sweet Basil" in desktop.bubble.lines
+    assert "Monstera" in desktop.bubble.lines
     desktop.bubble = None
     desktop.tick()
     assert desktop.bubble is None
 
 
-def test_furniture_that_is_put_away_can_be_used_again(desktop):
-    desktop.garden.experience = 0
-    for piece in [p for p in desktop.data.furniture if p.kind == "shelf"]:
-        desktop.remove_furniture(piece)
-    assert desktop.stock("shelf") == 1
+def test_furniture_is_bought_by_the_piece_and_goes_back_in_stock(desktop):
+    assert desktop.stock("shelf") == 0  # the starter shelf is in use
+    desktop.garden.collection.points = 4
     desktop.open_book("furniture")
-    desktop.book._buy("shelf")
+    assert desktop.get("shelf") and not desktop.get("shelf")
+    assert desktop.stock("shelf") == 1
+    desktop.book._place("shelf")
     assert desktop.stock("shelf") == 0
-    desktop.garden.experience = 500
-    assert desktop.stock("shelf") is None
+    desktop.remove_furniture(desktop.data.furniture[-1])
+    assert desktop.stock("shelf") == 1
 
 
-def test_a_player_keeps_more_furniture_than_the_stock(desktop):
-    desktop.garden.experience = 0
-    for _ in range(3):
-        desktop.add_furniture("shelf")
-    count = len(desktop.data.furniture)
-    assert desktop.stock("shelf") == 0
-    desktop.tick()
-    assert len(desktop.data.furniture) == count
+def test_a_new_room_takes_two_clicks(desktop):
+    desktop.open_book("room")
+    desktop.garden.collection.points = 12
+    desktop.book._choose_room("brick")
+    assert desktop.settings.background != "brick"
+    assert desktop.garden.collection.points == 12
+    desktop.book._choose_room("brick")
+    assert desktop.settings.background == "brick"
+    assert desktop.garden.collection.points == 2
+    desktop.book._choose_room("greenhouse")
+    desktop.book._choose_room("greenhouse")
+    assert desktop.settings.background == "brick"  # too expensive
 
 
 def test_curtains_are_optional(desktop):
@@ -470,7 +476,6 @@ def test_the_catalog_shows_every_pixel_of_a_piece(desktop):
 
 
 def test_everything_can_be_put_away_at_once(desktop):
-    desktop.garden.experience = 0
     plants = len(desktop.garden.plants)
     desktop.open_book("furniture")
     desktop.book._ask_remove()
@@ -482,10 +487,27 @@ def test_everything_can_be_put_away_at_once(desktop):
     assert desktop.stock("shelf") == 1
 
 
-@pytest.mark.parametrize("step", range(len(progress.STEPS)))
-def test_the_progress_page_opens_at_every_level(desktop, step):
-    desktop.garden.experience = progress.STEPS[step].at
+@pytest.mark.parametrize("points", [0, 5, 1000])
+def test_ideas_lead_to_the_page_where_something_can_be_had(desktop, points):
+    desktop.garden.collection.points = points
     desktop.open_book("progress")
-    desktop.book.turning = 0
-    desktop.book.refresh()
-    assert progress.level(progress.STEPS[step].things[0]) <= step + 1
+    for thing, tab in (("rubber_plant", "species"), ("brick", "room"), ("lamp", "furniture")):
+        desktop.book._show(thing)
+        desktop.book.turning = 0
+        desktop.book.refresh()
+        assert desktop.book.tab == tab
+
+
+def test_a_click_switches_a_lamp(desktop):
+    desktop.sky = "night"
+    desktop.set_background("plaster")
+    desktop.add_furniture("lamp")
+    lamp = desktop.data.furniture[-1]
+    item = desktop.furniture_items[lamp.id]
+    assert len(desktop._lights()) == 1  # after sunset it is on by itself
+    drag(item, QPoint(0, 0))
+    assert not lamp.is_lit("night") and not desktop._lights()
+    drag(item, QPoint(0, 0))
+    assert lamp.is_lit("night") and lamp.is_lit("day")
+    drag(item, QPoint(-40, 0))
+    assert lamp.is_lit("night")  # moving it doesn't switch it

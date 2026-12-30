@@ -1,6 +1,7 @@
 """Everything on screen: one small transparent window per object, plus the tray icon."""
 
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -184,6 +185,9 @@ class Desktop(QObject):
         self.data = data or save.SaveData(Garden(simulated_until=time.time()))
         if data is None:
             self._plant_starters()
+        for kind, count in Counter(piece.kind for piece in self.data.furniture).items():
+            pieces = self.garden.collection.pieces
+            pieces[kind] = max(count, pieces.get(kind, 0))
         self.garden.advance(time.time(), speed)
         self.visible = True
         self.held: tools.HeldTool | None = None
@@ -267,25 +271,37 @@ class Desktop(QObject):
         self._announce()
 
     def _announce(self) -> None:
-        """Tell the player, once, what their garden has opened up."""
-        now = progress.reached(self.garden.experience)
-        if now <= self.data.announced or not self.visible or self.held:
+        """Tell the player, once, what has come within reach."""
+        mine, known = self.garden.collection, self.data.announced
+        if mine.points < known + 1 or not self.visible or self.held:
             return
-        steps = progress.STEPS[self.data.announced + 1 : now + 1]
-        self.data.announced = now
-        names = [all_species()[s].name for step in steps for s in step.species]
-        for kind in dict.fromkeys(k for step in steps for k in step.furniture):
-            another = progress.needed(kind) < steps[0].at
-            names.append(f"Another {KINDS[kind].name.lower()}" if another else KINDS[kind].name)
-        names += [backdrop.SCENES[r][0] for step in steps for r in step.rooms]
-        more = [f"and {len(names) - 3} more"] if len(names) > 3 else []
+        places = {room: title for room, (title, _) in backdrop.SCENES.items()}
+        titles = places | {s.id: s.name for s in all_species().values()}
+        new = [
+            title
+            for thing, title in titles.items()
+            if thing not in mine.unlocked and known < progress.PRICES[thing] <= mine.points
+        ]
+        self.data.announced = mine.points
+        if not new:
+            return
+        more = [f"and {len(new) - 3} more"] if len(new) > 3 else []
         shelf = self.tool_items[tools.BOOK]
         self._show_bubble(
-            [f"Level {now + 1}! New in the book:", *names[:3], *more],
+            [f"{int(mine.points)} points! You could get:", *new[:3], *more],
             shelf.foot_position() - QPoint(0, 50 * self.settings.size),
         )
         self.sound("page")
         self.save()
+
+    def get(self, thing: str) -> bool:
+        """Spend points on a species, a room or a piece of furniture."""
+        if not self.garden.collection.get(thing):
+            return False
+        self.data.announced = self.garden.collection.points
+        self.sound("page")
+        self.save()
+        return True
 
     def save(self) -> None:
         self.data.positions = {
@@ -361,11 +377,10 @@ class Desktop(QObject):
         self._discard(self.items.pop(plant.id))
         self.save()
 
-    def stock(self, kind: str) -> int | None:
-        """How many more of a kind the player can put up, or None if there is no limit."""
-        most = progress.allowance(kind, self.garden.experience)
+    def stock(self, kind: str) -> int:
+        """How many pieces of a kind are put away."""
         used = sum(piece.kind == kind for piece in self.data.furniture)
-        return None if most is None else max(0, most - used)
+        return max(0, self.garden.collection.pieces.get(kind, 0) - used)
 
     def add_furniture(self, kind: str) -> None:
         piece = Furniture(kind)
@@ -488,14 +503,24 @@ class Desktop(QObject):
         size, whole = self.settings.size, QGuiApplication.primaryScreen().geometry().topLeft()
         found = []
         for piece in self.data.furniture:
+            if not piece.is_lit(self.sky):
+                continue
             corner = (self.furniture_items[piece.id].pos() - whole) / size
             for x, y, reach in KINDS[piece.kind].glow:
                 found.append(backdrop.Light(corner.x() + x, corner.y() + y, reach))
         return tuple(found)
 
+    def switch_lamp(self, piece: Furniture) -> None:
+        """From the first click on, a lamp stays as the player left it."""
+        piece.on = not piece.is_lit(self.sky)
+        self.furniture_items[piece.id].set_sprite(self._furniture_sprite(piece))
+        self.sound("switch")
+        self.save()
+        self._relight(piece)
+
     def _relight(self, piece: Furniture) -> None:
         """A lamp was moved, added or put away: its light on the wall follows shortly after."""
-        if KINDS[piece.kind].glow and self.settings.background and self.sky in ("dusk", "night"):
+        if KINDS[piece.kind].glow and self.settings.background:
             self.light_timer.start()
 
     def _paint_again(self) -> None:
@@ -814,13 +839,15 @@ class Desktop(QObject):
         item.setVisible(self.visible)
 
     def _furniture_sprite(self, piece: Furniture) -> QPixmap:
-        image = furniture.draw(piece.kind, piece.wood, self.sky)
+        image = furniture.draw(piece.kind, piece.wood, piece.is_lit(self.sky))
         return enlarge(QPixmap.fromImage(image), self.settings.size)
 
     def _show_furniture(self, piece: Furniture) -> None:
         item = DesktopItem(self._furniture_sprite(piece), QPoint(0, 0), self.settings.size)
         item.on_right_click = lambda: self._right_clicked("furniture", piece_id=piece.id)
         item.on_move = lambda delta: self._furniture_moved(piece.id, delta)
+        if KINDS[piece.kind].glow:
+            item.on_click = lambda: self.switch_lamp(piece)
         item.on_drop = lambda: self._furniture_dropped(piece)
         item.set_behavior(self.settings.locked, self.settings.on_top)
         self.furniture_items[piece.id] = item
@@ -832,7 +859,7 @@ class Desktop(QObject):
         area = QGuiApplication.primaryScreen().availableGeometry()
         size, kind = self.settings.size, KINDS[piece.kind]
         taken = [i.geometry() for i in self._all_items() if i is not item]
-        if kind.on_wall and self.settings.background != "greenhouse":  # leave windows clear
+        if kind.on_wall and self.settings.background:  # leave windows clear
             taken += [
                 QRect(left - 24 * size, y - 190 * size, right - left + 48 * size, 210 * size)
                 for left, right, y in self._sills()

@@ -79,6 +79,15 @@ TIMES = {
 }  # fmt: skip
 
 
+# A veil over the view, so that it stays behind the plants on the sill
+HAZE = {
+    "dawn": ("#e7d5b3", 0.38),
+    "day": ("#c7cfcc", 0.42),
+    "dusk": ("#7a4841", 0.45),
+    "night": ("#253a5e", 0.3),
+}
+
+
 class Outside:
     def __init__(self, width: int, height: int, sky: str, seed: str):
         self.width, self.height, self.sky = width, height, sky
@@ -501,13 +510,13 @@ def _garden(o: Outside, spots: list[float]) -> None:
     green = o.ridge(horizon + tall * 0.1, (110, 8), (41, 3))
     o.hill(green, o.light.meadow)
     o.tufts(green, tall * 0.3, o.light.meadow)
-    for i, share in enumerate((0.16, 0.44, 0.72, 0.9)):
-        x = o.width * share
+    for i, spot in enumerate(spots):
+        x = spot - 24
         base = green(x) + tall * 0.05
         if i == 1:
             o.church(x, base, round(tall * 0.2))
         else:
-            o.house(x, base, 38, 21, (o.light.roof, o.light.slate)[i % 2])
+            o.house(x, base, 38, 21, (o.light.roof, o.light.slate)[i // 2])
         o.crown(x - 16, base - 10, 15, o.light.tree)
         o.fir(x + 62, base + 4, 48, o.light.tree)
     hedge = o.ridge(tall * 0.88, (60, 4), (23, 3))

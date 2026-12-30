@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from desktop_plants import botany, progress
 from desktop_plants.botany import Shoot
+from desktop_plants.progress import Collection
 from desktop_plants.species import Species, all_species
 
 DAY = 86_400.0
@@ -114,7 +115,7 @@ class Plant:
 class Garden:
     simulated_until: float  # real timestamp the simulation has caught up to
     plants: list[Plant] = field(default_factory=list)
-    experience: float = 0.0  # see progress.py
+    collection: Collection = field(default_factory=Collection)
 
     def add(self, species_id: str, now: float, **details) -> Plant:
         plant = Plant(species_id, all_species()[species_id].name, planted_at=now, **details)
@@ -149,12 +150,12 @@ class Garden:
 
     def water(self, plant: Plant) -> None:
         if plant.moisture < progress.USEFUL_BELOW:
-            self.experience += progress.WATERED
+            self.collection.points += progress.WATERED
         plant.water()
 
     def pot(self, plant: Plant, now: float, shape: str, pot: str) -> None:
         if plant.in_glass and plant.rooted >= 1:
-            self.experience += progress.ROOTED
+            self.collection.points += progress.ROOTED
         plant.move_to_pot(now, shape, pot)
 
     def advance(self, now: float, speed: float = 1.0) -> None:
@@ -169,7 +170,7 @@ class Garden:
             for plant in self.plants:
                 plant.step(STEP / DAY)
             thriving = sum(p.health > 0.7 and not p.thirsty for p in self.plants)
-            self.experience += min(thriving, progress.COUNTED) * STEP / DAY
+            self.collection.points += min(thriving, progress.COUNTED) * STEP / DAY
         if elapsed < now - self.simulated_until:
             self.simulated_until = now
         else:

@@ -9,9 +9,9 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 - Growth is a little faster than nature: a healthy Pothos shows its first change after a day and is lush in about 18 days. Other species scale from that.
 - Neglected plants pause and wilt. They never die, and they recover after watering.
 - Do things with tools in the garden, and look things up in the book. No system-style menus or dialogs, except the tray menu.
-- New species, furniture and rooms open up with experience. It comes from healthy plants over time (up to four count), watering that was needed, and rooted cuttings. It is never lost or spent, no day matters more than another, and whatever a player owns stays theirs. Players see the steps as levels, and the book's progress page says what gives points and what comes next. The steps are in `progress.py`. Furniture is limited too: one of each basic piece at first, more copies later, no limit after the last step.
+- Players choose what to unlock. Points come from healthy plants over time (up to four count), watering that was needed, and rooted cuttings. They buy any species, room or piece of furniture in any order, at different prices. Points are never lost, no day matters more than another, and whatever a player owns stays theirs. Prices are in `progress.py`; the most expensive thing should take about a week.
 - The cat is company, not a chore: no hunger, no mess, and it never harms a plant. It chooses what to do at random and rests most of the time.
-- No coins, streaks, daily rewards or energy.
+- No real money, streaks, daily rewards or energy.
 - Propagation is the signature mechanic: cut, root in water, pot, and remember the parent.
 
 ## Technical decisions
@@ -59,5 +59,5 @@ Larger pixel art with individually recognizable stems and leaves, so pruning can
 - **Clean lines:** `craft.py` holds the rules. Lines climb in even steps, single stray pixels join their neighbors, and outlines are a dark shade of what they surround, lighter toward the light. Thin leaves get a shadow below instead of an outline. Sources: the [Pixel Joint tutorial](https://gwern.net/doc/www/pixeljoint.com/ddfba8b00ecdc232df4936b61575ca99d5aba345.html) and Lospec on [colored outlines](https://lospec.com/articles/pixel-art-outlines-part-2-using-color).
 - **One view outside:** windows belong to the room and share one sky, so there is one sun or moon. 
 - **The cat** has a skeleton in `cat_art.py`, so any pose can blend into any other. It has real proportions and walks in a real cat's order: hind foot, then the front foot on the same side ([gait study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4100729/)). Its furniture offers height, hiding places and play, as the [AAFP and ISFM guidelines](https://catvets.com/wp-content/uploads/2024/01/EnvironmentalNeedsGLS.pdf) advise.
-- **Plants stand out:** rooms use muted, low-contrast walls and no greens. Everything is seen straight from the front and lit from the upper left.
+- **Plants stand out:** rooms use muted, low-contrast walls and no greens; patterns are washed with the wall's own tone (`Scene.veil`) and views with haze (`outside.HAZE`). Everything is seen straight from the front and lit from the upper left.
 - **Nothing floats in a room:** pots, tools and standing furniture drop to the floor. On the player's own wallpaper, things stay where they are put.

@@ -104,6 +104,12 @@ class Scene:
             half = round(wide * math.sqrt(max(0, 1 - (dy / (tall + 0.5)) ** 2)))
             self.fill(round(x) - half, y + dy, 2 * half + 1, 1, ramp, tone)
 
+    def veil(self, top: int, bottom: int, ramp: Ramp, tone: int, share: float) -> None:
+        """Wash an area with one tone, so that its pattern stays in the background."""
+        self.painter.setOpacity(share)
+        self.fill(0, top, self.width, bottom - top, ramp, tone)
+        self.painter.setOpacity(1)
+
     # Walls
 
     def motif(self, shape: tuple[str, ...], top: int, bottom: int, ramp: Ramp, tone: int) -> None:
@@ -282,11 +288,13 @@ def _view(p: Scene, name: str, sky: str) -> None:
         region += pane
     glass = region.boundingRect()
     spots = tuple(o.left + o.width // 2 for o in openings(name, p.width, p.floor))
-    if name == "greenhouse":  # one window as wide as the wall
-        spots = (p.width // 6,)
     p.painter.setClipRegion(region)
     image = outside.view(name, p.width, glass.top(), glass.bottom() + 1, sky, spots)
     p.painter.drawImage(0, glass.top(), image)
+    color, share = outside.HAZE[sky]
+    p.painter.setOpacity(share)
+    p.painter.fillRect(glass, palette.color(color))
+    p.painter.setOpacity(1)
     p.painter.setClipping(False)
 
 
@@ -299,8 +307,8 @@ def openings(name: str, width: int, floor: int) -> list[Opening]:
     sill = floor - min(170, round(floor * 0.42))
     top = sill - 5 - tall
     if name == "greenhouse":
-        knee = floor - 92
-        return [Opening(0, 0, width, knee - 5)]
+        wide, tall = round(width * 0.2), round(floor * 0.56)
+        return [Opening(round(width * x), sill - 5 - tall, wide, tall) for x in (0.06, 0.4, 0.74)]
     if name in ("morning", "night"):
         return [Opening(round(width * 0.14), top, round(width * 0.36), tall)]
     if name == "brick":
@@ -317,6 +325,9 @@ def _living(s: Scene) -> None:
     s.beam(0, 22, WOOD)
     s.panels(132, WOOD)
     s.planks(HONEY)
+    s.veil(s.floor + 3, s.height, HONEY, 3, 0.4)
+    s.veil(22, s.floor - 135, SAND, 4, 0.6)
+    s.veil(s.floor - 128, s.floor, WOOD, 3, 0.45)
     for o in openings("plaster", s.width, s.floor):
         s.window(o, WOOD, WINE)
 
@@ -327,6 +338,9 @@ def _reading(s: Scene) -> None:
     s.beam(0, 22, WOOD)
     s.panels(132, WOOD)
     s.planks(WOOD)
+    s.veil(s.floor + 3, s.height, WOOD, 3, 0.4)
+    s.veil(22, s.floor - 135, SLATE, 5, 0.6)
+    s.veil(s.floor - 128, s.floor, WOOD, 3, 0.45)
     for o in openings("striped", s.width, s.floor):
         s.window(o, WOOD, CREAM)
 
@@ -334,32 +348,40 @@ def _reading(s: Scene) -> None:
 def _loft(s: Scene) -> None:
     s.fill(0, 0, s.width, s.floor, SAND, 5)
     s.bricks(0, s.floor, SAND)
+    s.veil(0, s.floor, SAND, 5, 0.6)
     s.beam(0, 16, IRON)
     s.skirting(WOOD)
     s.planks(WOOD)
+    s.veil(s.floor + 3, s.height, WOOD, 3, 0.4)
     for o in openings("brick", s.width, s.floor):
         s.window(o, IRON, None, bars=4, rows=3)
 
 
 def _greenhouse(s: Scene) -> None:
-    glass = openings("greenhouse", s.width, s.floor)[0]
-    s.fill(0, 0, s.width, s.floor, SAND, 5)
-    s.bricks(glass.sill, s.floor, SAND)
-    s.window(glass, SLATE, None, bars=max(2, s.width // 116), rows=3)
-    s.fill(0, s.floor - 5, s.width, 5, WOOD, 1)
+    """An orangery: tall windows between solid walls, over a stone floor."""
+    s.fill(0, 0, s.width, s.floor, CREAM, 5)
+    knee = s.floor - 70
+    s.bricks(knee, s.floor, SAND)
+    s.veil(knee, s.floor, SAND, 5, 0.5)
+    s.fill(0, knee - 5, s.width, 5, SLATE, 5)
+    s.fill(0, knee - 1, s.width, 1, SLATE, 3)
+    s.beam(0, 16, SLATE)
     for row, y in enumerate(range(s.floor, s.height, 15)):  # stone slabs
-        s.fill(0, y, s.width, 15, SLATE, 2)
+        s.fill(0, y, s.width, 15, SLATE, 3)
         for x in range(-34 * (row % 2), s.width, 68):
-            tone = s.rng.choice((4, 4, 5))
-            s.fill(x + 1, y + 1, 66, 13, SLATE, tone)
-            s.fill(x + 2, y + 1, 64, 1, SLATE, tone + 1)
-            s.fill(x + 1, y + 13, 66, 1, SLATE, 3)
+            s.fill(x + 1, y + 1, 66, 13, SLATE, 4)
+            s.fill(x + 2, y + 1, 64, 1, SLATE, 5)
+    s.fill(0, s.floor - 5, s.width, 5, SLATE, 3)
+    for o in openings("greenhouse", s.width, s.floor):
+        s.window(o, SLATE, None, bars=3, rows=4)
 
 
 def _cabin(s: Scene) -> None:
     s.logs(SAND)
+    s.veil(0, s.floor, SAND, 3, 0.7)
     s.beam(0, 22, WOOD)
     s.planks(HONEY)
+    s.veil(s.floor + 3, s.height, HONEY, 3, 0.4)
     for o in openings("morning", s.width, s.floor):
         s.window(o, HONEY, CREAM, bars=3)
 
@@ -370,6 +392,9 @@ def _den(s: Scene) -> None:
     s.beam(0, 22, WOOD)
     s.panels(132, WOOD)
     s.planks(WOOD)
+    s.veil(s.floor + 3, s.height, WOOD, 3, 0.4)
+    s.veil(22, s.floor - 135, BLUE, 4, 0.6)
+    s.veil(s.floor - 128, s.floor, WOOD, 3, 0.45)
     for o in openings("night", s.width, s.floor):
         s.window(o, WOOD, HONEY, bars=3)
 
@@ -378,7 +403,7 @@ SCENES: dict[str, tuple[str, Callable[[Scene], None]]] = {
     "plaster": ("Living room", _living),
     "striped": ("Reading room", _reading),
     "brick": ("Brick loft", _loft),
-    "greenhouse": ("Greenhouse", _greenhouse),
+    "greenhouse": ("Orangery", _greenhouse),
     "morning": ("Forest cabin", _cabin),
     "night": ("Snug den", _den),
 }
@@ -463,8 +488,8 @@ def draw(
         scene.painter.drawImage(0, 0, _mask(scene, ovals, patches))
         scene.painter.end()
         result.painter.drawImage(0, 0, scene.image)
-    if lights and sky in ("dusk", "night"):
-        lit = Scene(width, height, floor, base + 2, curtains)
+    if lights:
+        lit = Scene(width, height, floor, base + (1 if sky in ("dawn", "day") else 2), curtains)
         SCENES[name][1](lit)
         lit.painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
         lit.painter.drawImage(0, 0, _glow(lit, lights))

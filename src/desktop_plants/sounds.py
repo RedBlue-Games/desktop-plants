@@ -98,6 +98,7 @@ SOUNDS = {
     "snip": _snip,
     "page": _page,
     "purr": _purr,
+    "switch": lambda: _knock(900, 120),
     "place": lambda: _knock(210, 32),
     "pot": lambda: _knock(330, 20),
 }

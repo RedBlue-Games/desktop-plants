@@ -42,6 +42,12 @@ class Furniture:
     kind: str
     wood: str = "oak"  # a name in the finishes of its kind
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    on: bool | None = None  # a lamp that the player switched; otherwise it follows the sun
+
+    def is_lit(self, sky: str) -> bool:
+        if not KINDS[self.kind].glow:
+            return False
+        return sky in ("dusk", "night") if self.on is None else self.on
 
 
 @dataclass(frozen=True)
@@ -75,9 +81,9 @@ class Kind:
 
 
 class Painter:
-    def __init__(self, width: int, height: int, ramp: list[str], sky: str = "day"):
+    def __init__(self, width: int, height: int, ramp: list[str], lit: bool = False):
         self.width, self.height, self.wood = width, height, ramp
-        self.lit = sky in ("dusk", "night")
+        self.lit = lit
         self.pixels: dict[tuple[int, int], str] = {}
         self.edges: dict[tuple[int, int], str] = {}  # which outline belongs to a pixel
         self.rng = random.Random(width * 31 + height)
@@ -702,12 +708,12 @@ def finish(kind: str, wood: str) -> str:
     return wood if wood in finishes or not finishes else next(iter(finishes))
 
 
-def draw(kind: str, wood: str, sky: str = "day") -> QImage:
+def draw(kind: str, wood: str, lit: bool = False) -> QImage:
     shape, wood = KINDS[kind], finish(kind, wood)
     if kind == "ball":
         image = draw_ball(wood)
     else:
-        painter = Painter(shape.width, shape.height, shape.finishes.get(wood, WOODS["oak"]), sky)
+        painter = Painter(shape.width, shape.height, shape.finishes.get(wood, WOODS["oak"]), lit)
         shape.draw(painter)
         image = painter.image()
     if shape.on_wall or shape.flat:

@@ -1,14 +1,13 @@
 """The garden book: every page of the game's interface, painted as an open book."""
 
-import math
 import time
 from collections.abc import Callable
 from dataclasses import replace
 
 from PySide6.QtCore import QPoint, Qt, QTimer
-from PySide6.QtGui import QGuiApplication, QImage, QPainter
+from PySide6.QtGui import QFontMetrics, QGuiApplication, QImage
 
-from desktop_plants import autostart, backdrop, cat_art, furniture, palette, plant_art, progress
+from desktop_plants import autostart, backdrop, cat_art, furniture, plant_art, progress
 from desktop_plants.botany import HABITS
 from desktop_plants.furniture import KINDS
 from desktop_plants.garden import Plant
@@ -26,6 +25,7 @@ from desktop_plants.pixelui import (
     WATER,
     Page,
     PixelWindow,
+    font,
 )
 from desktop_plants.plant_art import Look
 from desktop_plants.save import Cat
@@ -41,7 +41,7 @@ TABS = [
     ("furniture", "Furniture", "#a87440"),
     ("cat", "Cat", "#da863e"),
     ("room", "Room", "#5179a8"),
-    ("progress", "Progress", "#de9e41"),
+    ("progress", "Points", "#de9e41"),
     ("settings", "Settings", "#74658f"),
 ]
 SIZES = {"Small": 2, "Medium": 3, "Large": 4}
@@ -52,14 +52,8 @@ def date(timestamp: float) -> str:
     return time.strftime("%Y-%m-%d", time.localtime(timestamp))
 
 
-def _shadow(image: QImage) -> QImage:
-    """Only the outline of something that is still to come."""
-    shape = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
-    painter = QPainter(shape)
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    painter.fillRect(shape.rect(), palette.color("#c09473"))
-    painter.end()
-    return shape
+def _points(count: int) -> str:
+    return "1 point" if count == 1 else f"{count} points"
 
 
 class GardenBook(PixelWindow):
@@ -73,6 +67,8 @@ class GardenBook(PixelWindow):
         self.first_row = 0
         self.typing: str | None = None  # the new name while renaming
         self.confirming = False
+        self.kind = "shelf"  # of furniture
+        self.wanted = ""  # a room that was clicked once
         self.draft = Cat("Mia")  # until one is adopted
         self.turning = 0  # frames left of the page turn
         self.drawings: dict[object, QImage] = {}
@@ -85,11 +81,16 @@ class GardenBook(PixelWindow):
 
     def open_at(self, tab: str, plant_id: str | None = None, piece_id: str | None = None) -> None:
         self.plant_id = plant_id or self.plant_id
-        self.piece_id = piece_id or self.piece_id
+        if piece_id:
+            self.piece_id = piece_id
+            pieces = self.desktop.data.furniture
+            self.kind = next(p.kind for p in pieces if p.id == piece_id)
         self.go(tab)
         if plant_id:
             order = [p.id for p, _ in self._family()]
             self.first_row = order.index(plant_id) // ROWS * ROWS
+        if piece_id:
+            self.first_row = list(KINDS).index(self.kind) // CATALOG * CATALOG
         self.refresh()
         self.show()
         self.raise_()
@@ -104,7 +105,7 @@ class GardenBook(PixelWindow):
         self._settle()
 
     def _settle(self) -> None:
-        self.typing, self.confirming = None, False
+        self.typing, self.confirming, self.wanted = None, False, ""
 
     def _turn(self) -> None:
         self.turning -= 1
@@ -192,7 +193,7 @@ class GardenBook(PixelWindow):
             color = "#ffffff" if key == chosen else INK
             if key in all_species() and not self._open(key):
                 color = "#e7d5b3" if key == chosen else FADED
-                page.text(LEFT + PAGE - 42, y, f"Level {progress.level(key)}", color)
+                self._right(page, LEFT + PAGE - 4, y, _points(progress.PRICES[key]), color)
             page.text(x, y, words, color, width=LEFT + PAGE - 4 - x)
         if self.first_row:
             page.button(LEFT, 230, "Back", lambda: self._scroll(-ROWS))
@@ -321,17 +322,32 @@ class GardenBook(PixelWindow):
     # Progress
 
     def _open(self, thing: str) -> bool:
-        return progress.is_open(thing, self.desktop.garden.experience)
+        return self.desktop.garden.collection.has(thing)
 
-    def _progress(self, page: Page, x: int, y: int) -> None:
-        """How close the garden is to the next new things."""
-        experience = self.desktop.garden.experience
-        now = progress.reached(experience)
-        if now == len(progress.STEPS) - 1:
-            page.text(x, y, "Every level reached", LEAF_DARK)
-            return
-        page.text(x, y, f"Level {now + 1}", LEAF_DARK, bold=True)
-        page.bar(x + 86, y + 3, progress.toward_next(experience), LEAF)
+    def _right(
+        self, page: Page, x: int, y: int, words: str, color: str, bold: bool = False
+    ) -> None:
+        """Text that ends at x."""
+        wide = QFontMetrics(font(bold=bold)).horizontalAdvance(words)
+        page.text(x - wide, y, words, color, bold=bold)
+
+    def _balance(self, page: Page, x: int) -> None:
+        points = int(self.desktop.garden.collection.points)
+        self._right(page, x, TOP - 4, _points(points), "#be772b", bold=True)
+
+    def _offer(self, page: Page, x: int, y: int, words: str, thing: str) -> None:
+        """A button to get something, or how many points are missing."""
+        price, missing = progress.PRICES[thing], self.desktop.garden.collection.missing(thing)
+        if missing:
+            page.text(x, y + 1, f"{_points(price)}, you need {missing} more", FADED)
+        else:
+            page.button(
+                x,
+                y,
+                f"{words}: {_points(price)}",
+                lambda: self.desktop.get(thing),
+                color=LEAF_LIGHT,
+            )
 
     # Species
 
@@ -345,15 +361,13 @@ class GardenBook(PixelWindow):
             for s in all_species().values()
         ]
         self._list(page, rows, self.species_id)
-        self._progress(page, LEFT, 230)
+        self._balance(page, LEFT + PAGE)
 
         species = all_species()[self.species_id]
         self._title(page, RIGHT, species.name)
         page.text(RIGHT, TOP + 13, species.scientific_name, FADED, italic=True)
 
         drawing, is_open = self._species_picture(species.id), self._open(species.id)
-        if not is_open:
-            drawing = self._drawing((species.id, "shadow"), lambda: _shadow(drawing))
         page.picture(drawing, RIGHT, TOP + 26, PAGE, 66)
         days = (1 - species.dry_below) / species.water_use_per_day
         rooting = f"Cuttings root in {species.root_days:.0f} days."
@@ -367,8 +381,7 @@ class GardenBook(PixelWindow):
         if is_open:
             page.button(RIGHT, 226, "Bring one home", lambda: self._bring_home(species.id))
             return
-        page.text(RIGHT, 218, f"Opens at level {progress.level(species.id)}", LEAF_DARK, bold=True)
-        page.text(RIGHT, 218 + LINE, "See the Progress page.", FADED)
+        self._offer(page, RIGHT, 226, "Unlock", species.id)
 
     def _species_picture(self, species_id: str) -> QImage:
         species = all_species()[species_id]
@@ -385,84 +398,78 @@ class GardenBook(PixelWindow):
 
     # Furniture
 
+    def _choose_kind(self, kind: str) -> None:
+        self.kind, self.piece_id = kind, None
+
     def _choose_piece(self, piece_id: str) -> None:
         self.piece_id = piece_id
 
     def _furniture_page(self, page: Page) -> None:
         self._title(page, LEFT, "Furniture")
-        kinds = sorted(KINDS, key=progress.needed)  # what opens first comes first
-        for i, kind in enumerate(kinds[self.first_row :][:CATALOG]):
+        mine = self.desktop.garden.collection
+        for i, kind in enumerate(list(KINDS)[self.first_row :][:CATALOG]):
             x, y = LEFT + i % 2 * 88, TOP + 16 + i // 2 * 106
-            is_open = self._open(kind)
-            left = self.desktop.stock(kind)
-            used_up = is_open and left == 0  # a click shows the one in use
-            act = self._show_kind if used_up else self._buy
-            hover = is_open and page.click(x, y, 84, 103, lambda act=act, kind=kind: act(kind))
-            page.box(x, y, 84, 103, SHADE if hover else "#fdf6e3", EDGE)
-            drawing = self._piece_picture(kind)
-            if not is_open:
-                drawing = self._drawing(
-                    ("piece", kind, 0), lambda drawing=drawing: _shadow(drawing)
-                )
-            page.picture(drawing, x + 2, y + 2, 80, 72)
-            color = LEAF_DARK if hover else INK if is_open and not used_up else FADED
-            page.centered(x, y + 75, 84, KINDS[kind].name, color=color)
-            if not is_open:
-                words, color = f"Level {progress.level(kind)}", FADED
-            elif left is None:
-                words, color = "No limit", LEAF_DARK
-            elif used_up:
+            hover = page.click(x, y, 84, 103, lambda kind=kind: self._choose_kind(kind))
+            page.box(
+                x, y, 84, 103, SHADE if hover else "#fdf6e3", LEAF if kind == self.kind else EDGE
+            )
+            page.picture(self._piece_picture(kind), x + 2, y + 2, 80, 72)
+            page.centered(x, y + 75, 84, KINDS[kind].name, color=LEAF_DARK if hover else INK)
+            stock = self.desktop.stock(kind)
+            if stock:
+                words, color = f"{stock} in stock", LEAF_DARK
+            elif mine.has(kind):
                 words, color = "In use", FADED
             else:
-                words, color = f"{left} in stock", LEAF_DARK
-            page.centered(x, y + 88, 84, words, color=color, bold=is_open and not used_up)
+                words = _points(progress.PRICES[kind])
+                color = FADED if mine.missing(kind) else "#be772b"
+            page.centered(x, y + 88, 84, words, color=color, bold=color != FADED)
         if self.first_row:
             page.button(LEFT + PAGE - 92, TOP - 8, "Back", lambda: self._scroll(-CATALOG), width=44)
         if self.first_row + CATALOG < len(KINDS):
             page.button(LEFT + PAGE - 46, TOP - 8, "More", lambda: self._scroll(CATALOG), width=44)
+        self._kind_details(page, self.kind)
 
-        self._title(page, RIGHT, "In my garden")
-        pieces = self.desktop.data.furniture
-        if not pieces:
-            page.paragraph(
-                RIGHT,
-                TOP + 18,
-                PAGE,
-                "Click a piece that is in stock to place it.",
+    def _kind_details(self, page: Page, kind: str) -> None:
+        self._title(page, RIGHT, KINDS[kind].name)
+        self._balance(page, RIGHT + PAGE - 20)
+        everything = self.desktop.data.furniture
+        placed = [p for p in everything if p.kind == kind]
+        piece = next((p for p in placed if p.id == self.piece_id), placed[0] if placed else None)
+        wood = piece.wood if piece else "oak"
+        lit = piece.is_lit(self.desktop.sky) if piece else False
+        drawing = self._drawing((kind, wood, lit), lambda: furniture.draw(kind, wood, lit))
+        page.picture(drawing, RIGHT, TOP + 15, PAGE, 92)
+        stock = self.desktop.stock(kind)
+        words = f"{stock} in stock, {len(placed)} in use"
+        page.text(RIGHT, TOP + 110, words if stock or placed else "You don't have one yet.")
+        x = RIGHT
+        if stock:
+            x = 4 + page.button(x, TOP + 126, "Place one", lambda: self._place(kind))
+        self._offer(page, x, TOP + 126, "Buy", kind)
+        if piece:
+            for i, (finish, colors) in enumerate(KINDS[kind].finishes.items()):
+                page.swatch(
+                    RIGHT + i * 18,
+                    TOP + 151,
+                    colors[2],
+                    furniture.finish(kind, wood) == finish,
+                    lambda finish=finish: self.desktop.set_wood(piece, finish),
+                )
+            page.button(
+                RIGHT + 100, TOP + 150, "Put away", lambda: self.desktop.remove_furniture(piece)
             )
-            return
-        if self.piece_id not in {p.id for p in pieces}:
-            self.piece_id = pieces[-1].id
-        number = next(i for i, p in enumerate(pieces) if p.id == self.piece_id)
-        piece = pieces[number]
-        page.text(RIGHT, TOP + 16, KINDS[piece.kind].name, bold=True)
-        page.text(RIGHT + PAGE - 42, TOP + 16, f"{number + 1} of {len(pieces)}", FADED)
-        drawing = self._drawing(
-            (piece.kind, piece.wood, self.desktop.sky),
-            lambda: furniture.draw(piece.kind, piece.wood, self.desktop.sky),
-        )
-        page.picture(drawing, RIGHT, TOP + 32, PAGE, 114)
-        for i, (wood, colors) in enumerate(KINDS[piece.kind].finishes.items()):
-            page.swatch(
-                RIGHT + i * 18,
-                TOP + 154,
-                colors[2],
-                furniture.finish(piece.kind, piece.wood) == wood,
-                lambda wood=wood: self.desktop.set_wood(piece, wood),
-            )
-        page.button(
-            RIGHT + 100, TOP + 153, "Put away", lambda: self.desktop.remove_furniture(piece)
-        )
+        if len(placed) > 1:
+            at = placed.index(piece)
+            page.text(RIGHT, TOP + 173, f"Showing {at + 1} of {len(placed)} in use", FADED)
+            after = placed[(at + 1) % len(placed)]
+            page.button(RIGHT + 124, TOP + 172, "Next", lambda: self._choose_piece(after.id))
         if self.confirming:
-            page.text(RIGHT, 203, f"Put away all {len(pieces)}?", WARN)
-            page.button(RIGHT + 96, 202, "Yes", self._store, color="#e8b7a4")
-            page.button(RIGHT + 130, 202, "Keep", self._settle)
-        else:
-            page.button(RIGHT, 202, "Put everything away", self._ask_remove)
-        if len(pieces) > 1:
-            before, after = pieces[number - 1], pieces[(number + 1) % len(pieces)]
-            page.button(RIGHT, 226, "Previous", lambda: self._choose_piece(before.id))
-            page.button(RIGHT + 100, 226, "Next", lambda: self._choose_piece(after.id))
+            page.text(RIGHT, 227, f"Put away all {len(everything)}?", WARN)
+            page.button(RIGHT + 96, 226, "Yes", self._store, color="#e8b7a4")
+            page.button(RIGHT + 130, 226, "Keep", self._settle)
+        elif everything:
+            page.button(RIGHT, 226, "Put everything away", self._ask_remove)
 
     def _piece_picture(self, kind: str) -> QImage:
         return self._drawing(("piece", kind), lambda: furniture.draw(kind, "oak"))
@@ -471,10 +478,7 @@ class GardenBook(PixelWindow):
         self._settle()
         self.desktop.store_furniture()
 
-    def _show_kind(self, kind: str) -> None:
-        self.piece_id = next(p.id for p in self.desktop.data.furniture if p.kind == kind)
-
-    def _buy(self, kind: str) -> None:
+    def _place(self, kind: str) -> None:
         self.desktop.add_furniture(kind)
         self.piece_id = self.desktop.data.furniture[-1].id
 
@@ -576,20 +580,23 @@ class GardenBook(PixelWindow):
             lambda: self.desktop.set_curtains(not curtains),
             width=80,
         )
+        self._balance(page, LEFT + PAGE)
+        mine = self.desktop.garden.collection
         for i, (name, (title, _)) in enumerate(backdrop.SCENES.items()):
             x = (LEFT if i < 3 else RIGHT) + 14
             y = TOP + 16 + i % 3 * 66
-            act = lambda name=name: self.desktop.set_background(name)  # noqa: E731
-            is_open = self._open(name)
-            hover = is_open and page.click(x, y, 140, 62, act)
+            hover = page.click(x, y, 140, 62, lambda name=name: self._choose_room(name))
             chosen = self.desktop.settings.background == name
             page.box(x, y, 140, 62, LEAF if chosen else SHADE if hover else "#fdf6e3", EDGE)
-            image = self._room_picture(name)
-            if not is_open:
-                image = self._drawing(("scene", name, 0), lambda image=image: _shadow(image))
-            page.picture(image, x + 3, y + 3, 134, 45)
-            color = "#ffffff" if chosen else INK if is_open else FADED
-            words = title if is_open else f"{title}: level {progress.level(name)}"
+            page.picture(self._room_picture(name), x + 3, y + 3, 134, 45)
+            words, color, price = title, INK, _points(progress.PRICES[name])
+            if chosen:
+                color = "#ffffff"
+            elif not self._open(name):
+                words, color = f"{title}: {price}", FADED if mine.missing(name) else "#be772b"
+                if self.wanted == name:
+                    missing = mine.missing(name)
+                    words = f"You need {missing} more" if missing else f"Click again: {price}"
             page.centered(x, y + 48, 140, words, color=color)
         if self.desktop.settings.background:
             page.button(
@@ -597,8 +604,16 @@ class GardenBook(PixelWindow):
             )
         page.text(LEFT + 14, 230, "Only while the game is open", FADED)
 
+    def _choose_room(self, name: str) -> None:
+        """The first click on a new room shows the price, the second pays."""
+        if not self._open(name) and not (self.wanted == name and self.desktop.get(name)):
+            self.wanted = name
+            return
+        self.wanted = ""
+        self.desktop.set_background(name)
+
     def _room_picture(self, name: str) -> QImage:
-        sky, curtains = self.desktop.sky, self.desktop.settings.curtains
+        sky, curtains = "day", self.desktop.settings.curtains  # easiest to compare
         return self._drawing(
             ("scene", name, sky, curtains),
             lambda: (
@@ -611,24 +626,21 @@ class GardenBook(PixelWindow):
     # Progress
 
     def _progress_page(self, page: Page) -> None:
-        experience = self.desktop.garden.experience
-        now, last = progress.reached(experience), len(progress.STEPS) - 1
-        self._title(page, LEFT, f"Level {now + 1} of {last + 1}")
-        page.bar(LEFT, TOP + 20, progress.toward_next(experience), LEAF)
-        y = TOP + 34
-        if now < last:
-            points = math.ceil(progress.STEPS[now + 1].at - experience)
-            words = "1 more point" if points == 1 else f"{points} more points"
-            page.text(LEFT, y, f"{words} to level {now + 2}", LEAF_DARK)
-        else:
-            page.text(LEFT, y, "You reached every level.", LEAF_DARK)
-        page.text(LEFT, y + 24, "What gives points", bold=True)
+        mine = self.desktop.garden.collection
+        self._title(page, LEFT, f"You have {_points(int(mine.points))}")
+        page.paragraph(
+            LEFT,
+            TOP + 18,
+            PAGE,
+            "Spend them on any plant, room or furniture you like, in any order.",
+        )
+        page.text(LEFT, TOP + 56, "What gives points", bold=True)
         rows = (
             (f"+{progress.WATERED:.0f}", "Watering a plant that needs it"),
             (f"+{progress.ROOTED:.0f}", "Potting a rooted cutting"),
             ("+1", f"A day of a healthy plant, for up to {progress.COUNTED} plants at a time"),
         )
-        y += 40
+        y = TOP + 72
         for points, words in rows:
             page.text(LEFT, y, points, LEAF_DARK, bold=True)
             y = page.paragraph(LEFT + 20, y, PAGE - 20, words) + 3
@@ -636,32 +648,48 @@ class GardenBook(PixelWindow):
             LEFT,
             y + 10,
             PAGE,
-            "There is no money. Points open new things and are never spent or lost. "
-            "Whatever is open is free.",
+            "You never lose points, however long you are away. "
+            "An unlocked plant or room is yours for good. "
+            "Furniture is bought by the piece and goes back in stock when you put it away.",
             FADED,
         )
 
-        if now == last:
-            self._title(page, RIGHT, "Everything is open")
+        self._title(page, RIGHT, "Some ideas")
+        new = [thing for thing in progress.PRICES if not mine.has(thing)]
+        if not new:
             page.paragraph(
-                RIGHT, TOP + 18, PAGE, "All plants and rooms, and as much furniture as you like."
+                RIGHT, TOP + 18, PAGE, "You have everything! Points still buy furniture."
             )
             return
-        self._title(page, RIGHT, f"Level {now + 2} brings")
-        step = progress.STEPS[now + 1]
-        things = [(all_species()[s].name, self._species_picture(s)) for s in step.species]
-        for kind in step.furniture:
-            another = progress.is_open(kind, experience)
-            name = f"+1 {KINDS[kind].name}" if another else KINDS[kind].name
-            things.append((name, self._piece_picture(kind)))
-        things += [(backdrop.SCENES[r][0], self._room_picture(r)) for r in step.rooms]
-        for i, (name, picture) in enumerate(things):
+        # The best that is within reach, then what comes closest
+        new.sort(key=lambda t: (mine.missing(t), -progress.PRICES[t]))
+        for i, thing in enumerate(new[:6]):
             x, y = RIGHT + i % 2 * 86, TOP + 16 + i // 2 * 70
-            page.box(x, y, 83, 67, "#fdf6e3", EDGE)
-            page.picture(picture, x + 2, y + 2, 79, 49)
-            page.centered(x, y + 52, 83, name)
-        if now + 1 == last:
-            page.paragraph(RIGHT, TOP + 90, PAGE, "And as much furniture as you like.", LEAF_DARK)
+            hover = page.click(x, y, 83, 67, lambda thing=thing: self._show(thing))
+            page.box(x, y, 83, 67, SHADE if hover else "#fdf6e3", EDGE)
+            if thing in progress.SPECIES:
+                name, picture = all_species()[thing].name, self._species_picture(thing)
+            elif thing in progress.ROOMS:
+                name, picture = backdrop.SCENES[thing][0], self._room_picture(thing)
+            else:
+                name, picture = KINDS[thing].name, self._piece_picture(thing)
+            page.picture(picture, x + 2, y + 2, 79, 38)
+            page.centered(x + 1, y + 40, 81, name)
+            color = FADED if mine.missing(thing) else "#be772b"
+            page.centered(x, y + 52, 83, _points(progress.PRICES[thing]), color=color)
+
+    def _show(self, thing: str) -> None:
+        """Open the page where something can be had."""
+        if thing in progress.SPECIES:
+            self.go("species")
+            self.species_id = thing
+        elif thing in progress.ROOMS:
+            self.go("room")
+            self.wanted = thing
+        else:
+            self.go("furniture")
+            self._choose_kind(thing)
+            self.first_row = list(KINDS).index(thing) // CATALOG * CATALOG
 
     # Settings
 
@@ -706,6 +734,7 @@ class GardenBook(PixelWindow):
             "The can waters. The shears cut stems and runners at the red marks.",
             "The trowel repots plants, pots rooted cuttings and lifts out pups.",
             "Click a plant to see how it is doing. Right-click it for its page in this book.",
+            "Click a lamp to switch it on or off.",
             "While the garden is locked, use the plant icon next to the clock.",
         ):
             y = page.paragraph(RIGHT, y, PAGE, words) + 4
