@@ -274,7 +274,9 @@ class Desktop(QObject):
         steps = progress.STEPS[self.data.announced + 1 : now + 1]
         self.data.announced = now
         names = [all_species()[s].name for step in steps for s in step.species]
-        names += [KINDS[k].name for step in steps for k in step.furniture]
+        for kind in dict.fromkeys(k for step in steps for k in step.furniture):
+            another = progress.needed(kind) < steps[0].at
+            names.append(f"Another {KINDS[kind].name.lower()}" if another else KINDS[kind].name)
         names += [backdrop.SCENES[r][0] for step in steps for r in step.rooms]
         more = [f"and {len(names) - 3} more"] if len(names) > 3 else []
         shelf = self.tool_items[tools.BOOK]
@@ -358,6 +360,12 @@ class Desktop(QObject):
         del self.pictures[plant.id]
         self._discard(self.items.pop(plant.id))
         self.save()
+
+    def stock(self, kind: str) -> int | None:
+        """How many more of a kind the player can put up, or None if there is no limit."""
+        most = progress.allowance(kind, self.garden.experience)
+        used = sum(piece.kind == kind for piece in self.data.furniture)
+        return None if most is None else max(0, most - used)
 
     def add_furniture(self, kind: str) -> None:
         piece = Furniture(kind)
@@ -447,7 +455,15 @@ class Desktop(QObject):
         width, height = round(whole.width() * ratio), round(whole.height() * ratio)
         pixel = max(1, round(settings.size * ratio))
         if backdrop.show(
-            name, folder, width, height, pixel, round(covered * ratio), self.sky, self._lights()
+            name,
+            folder,
+            width,
+            height,
+            pixel,
+            round(covered * ratio),
+            self.sky,
+            self._lights(),
+            self.settings.curtains,
         ):
             settings.background = name
             self._fit_sills()
@@ -472,6 +488,11 @@ class Desktop(QObject):
     def _paint_again(self) -> None:
         if backdrop.is_ours(backdrop.current_wallpaper(), self.save_path.parent):
             self.set_background(self.settings.background)
+
+    def set_curtains(self, on: bool) -> None:
+        self.settings.curtains = on
+        self._paint_again()
+        self.save()
 
     def _restore_wallpaper(self) -> None:
         """Only if a room is showing: the player may have changed the wallpaper themselves."""

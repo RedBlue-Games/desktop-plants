@@ -8,9 +8,16 @@ from desktop_plants.garden import DAY, Garden
 from desktop_plants.species import all_species
 
 
-def test_everything_opens_exactly_once():
-    opened = [thing for step in progress.STEPS for thing in step.things]
-    assert sorted(opened) == sorted([*all_species(), *KINDS, *backdrop.SCENES])
+def test_everything_opens_at_some_point():
+    opened = {thing for step in progress.STEPS for thing in step.things}
+    assert opened == {*all_species(), *KINDS, *backdrop.SCENES}
+
+
+def test_furniture_is_scarce_at_first_and_unlimited_at_last():
+    assert progress.allowance("shelf", 0) == 1
+    assert progress.allowance("ladder", 0) == 0
+    assert progress.allowance("shelf", 20) == 2
+    assert progress.allowance("shelf", 120) is None
 
 
 def test_healthy_days_bring_experience_and_absence_takes_nothing():

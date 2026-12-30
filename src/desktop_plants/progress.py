@@ -25,31 +25,21 @@ class Step:
         return self.species + self.furniture + self.rooms
 
 
+# Furniture that is named again means one more of it. After the last step there is no limit.
 STEPS = (
     Step(
         0,
         ("pothos_golden", "spider_plant", "snake_plant"),
-        (
-            "shelf",
-            "stand",
-            "stool",
-            "hanger",
-            "table",
-            "lamp",
-            "fern_print",
-            "cat_bed",
-            "box",
-            "ball",
-        ),
+        ("shelf", "stand", "hanger", "table", "lamp", "fern_print", "cat_bed", "box", "ball"),
         ("plaster", "striped"),
     ),
-    Step(3, ("sweet_basil",), ("sconce", "rug")),
-    Step(8, ("monstera_deliciosa",), ("long_shelf", "hills_picture")),
-    Step(16, ("mexican_snowball",), ("cat_step", "scratcher"), ("brick",)),
-    Step(28, ("rubber_plant",), ("armchair", "fairy_lights")),
-    Step(44, ("fiddle_leaf_fig",), ("ladder",), ("morning",)),
-    Step(64, (), ("bookcase", "ship_picture", "cat_house")),
-    Step(90, ("giant_strelitzia",), ("cat_tree",), ("night",)),
+    Step(3, ("sweet_basil",), ("stool", "sconce", "rug")),
+    Step(8, ("monstera_deliciosa",), ("long_shelf", "hills_picture", "stand")),
+    Step(16, ("mexican_snowball",), ("shelf", "sconce", "cat_step", "scratcher"), ("brick",)),
+    Step(28, ("rubber_plant",), ("armchair", "fairy_lights", "hanger", "stool")),
+    Step(44, ("fiddle_leaf_fig",), ("ladder", "shelf", "lamp", "cat_step"), ("morning",)),
+    Step(64, (), ("bookcase", "ship_picture", "cat_house", "table", "sconce")),
+    Step(90, ("giant_strelitzia",), ("cat_tree", "long_shelf", "hanger", "stand"), ("night",)),
     Step(120, ("kentia_palm",), (), ("greenhouse",)),
 )
 
@@ -66,6 +56,14 @@ def needed(thing: str) -> float:
 
 def is_open(thing: str, experience: float) -> bool:
     return experience >= needed(thing)
+
+
+def allowance(kind: str, experience: float) -> int | None:
+    """How many pieces of a kind of furniture a garden can have. None means any number."""
+    now = reached(experience)
+    if now == len(STEPS) - 1:
+        return None
+    return sum(step.furniture.count(kind) for step in STEPS[: now + 1])
 
 
 def toward_next(experience: float) -> float:

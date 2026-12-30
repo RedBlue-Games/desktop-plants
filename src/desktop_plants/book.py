@@ -383,7 +383,10 @@ class GardenBook(PixelWindow):
         for i, (kind, shape) in enumerate(list(KINDS.items())[self.first_row :][:8]):
             x, y = LEFT + i % 2 * 88, TOP + 16 + i // 2 * 53
             is_open = self._open(kind)
-            hover = is_open and page.click(x, y, 84, 50, lambda kind=kind: self._buy(kind))
+            left = self.desktop.stock(kind)
+            used_up = is_open and left == 0  # a click shows the one in use
+            act = self._show_kind if used_up else self._buy
+            hover = is_open and page.click(x, y, 84, 50, lambda act=act, kind=kind: act(kind))
             page.box(x, y, 84, 50, SHADE if hover else "#fdf6e3", EDGE)
             drawing = self._drawing(("piece", kind), lambda kind=kind: furniture.draw(kind, "oak"))
             if not is_open:
@@ -391,8 +394,10 @@ class GardenBook(PixelWindow):
                     ("piece", kind, 0), lambda drawing=drawing: _shadow(drawing)
                 )
             page.picture(drawing, x + 2, y + 2, 80, 32)
-            color = LEAF_DARK if hover else INK if is_open else FADED
-            page.centered(x, y + 35, 84, shape.name, color=color)
+            color = LEAF_DARK if hover else INK if is_open and not used_up else FADED
+            page.centered(x, y + 35, 84, "In use" if used_up and hover else shape.name, color=color)
+            if is_open and left:
+                page.text(x + 74, y + 1, str(left), LEAF_DARK, bold=True)
 
         words, by = ("Back", -8) if self.first_row else ("More", 8)
         page.button(LEFT + PAGE - 46, TOP - 8, words, lambda: self._scroll(by), width=44)
@@ -428,6 +433,9 @@ class GardenBook(PixelWindow):
             before, after = pieces[number - 1], pieces[(number + 1) % len(pieces)]
             page.button(RIGHT, 226, "Previous", lambda: self._choose_piece(before.id))
             page.button(RIGHT + 100, 226, "Next", lambda: self._choose_piece(after.id))
+
+    def _show_kind(self, kind: str) -> None:
+        self.piece_id = next(p.id for p in self.desktop.data.furniture if p.kind == kind)
 
     def _buy(self, kind: str) -> None:
         self.desktop.add_furniture(kind)
@@ -518,10 +526,19 @@ class GardenBook(PixelWindow):
 
     def _room_page(self, page: Page) -> None:
         self._title(page, LEFT, "Room")
-        self._title(page, RIGHT, "Background")
         if not backdrop.SUPPORTED:
             page.paragraph(LEFT, TOP + 18, PAGE, "Backgrounds need Windows for now.")
             return
+        self._title(page, RIGHT, "")
+        curtains = self.desktop.settings.curtains
+        page.check(
+            RIGHT,
+            TOP - 6,
+            "Curtains",
+            curtains,
+            lambda: self.desktop.set_curtains(not curtains),
+            width=80,
+        )
         for i, (name, (title, _)) in enumerate(backdrop.SCENES.items()):
             x = (LEFT if i < 3 else RIGHT) + 14
             y = TOP + 16 + i % 3 * 66
@@ -531,9 +548,9 @@ class GardenBook(PixelWindow):
             chosen = self.desktop.settings.background == name
             page.box(x, y, 140, 62, LEAF if chosen else SHADE if hover else "#fdf6e3", EDGE)
             image = self._drawing(
-                ("scene", name, self.desktop.sky),
+                ("scene", name, self.desktop.sky, curtains),
                 lambda name=name: (
-                    backdrop.draw(name, 670, 434, 390, self.desktop.sky)
+                    backdrop.draw(name, 670, 434, 390, self.desktop.sky, curtains=curtains)
                     .copy(0, 36, 670, 225)
                     .scaled(134, 45)
                 ),

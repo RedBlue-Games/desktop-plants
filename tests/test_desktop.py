@@ -1,6 +1,6 @@
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent
 
 from desktop_plants import autostart, backdrop, sounds, tools
 from desktop_plants.book import TABS
@@ -419,3 +419,34 @@ def test_the_player_hears_once_about_new_things(desktop):
     desktop.bubble = None
     desktop.tick()
     assert desktop.bubble is None
+
+
+def test_furniture_that_is_put_away_can_be_used_again(desktop):
+    desktop.garden.experience = 0
+    for piece in [p for p in desktop.data.furniture if p.kind == "shelf"]:
+        desktop.remove_furniture(piece)
+    assert desktop.stock("shelf") == 1
+    desktop.open_book("furniture")
+    desktop.book._buy("shelf")
+    assert desktop.stock("shelf") == 0
+    desktop.garden.experience = 500
+    assert desktop.stock("shelf") is None
+
+
+def test_a_player_keeps_more_furniture_than_the_stock(desktop):
+    desktop.garden.experience = 0
+    for _ in range(3):
+        desktop.add_furniture("shelf")
+    count = len(desktop.data.furniture)
+    assert desktop.stock("shelf") == 0
+    desktop.tick()
+    assert len(desktop.data.furniture) == count
+
+
+def test_curtains_are_optional(desktop):
+    desktop.set_background("plaster")
+    path = desktop.wallpapers[-1]
+    bare = QImage(path)
+    assert not desktop.settings.curtains
+    desktop.set_curtains(True)
+    assert QImage(path) != bare

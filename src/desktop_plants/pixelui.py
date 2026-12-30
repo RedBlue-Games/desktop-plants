@@ -104,8 +104,10 @@ class Page:
         self.centered(x, y + 1, width, words, color="#ffffff" if hover else INK)
         return x + width
 
-    def check(self, x: int, y: int, words: str, on: bool, act: Callable[[], None]) -> None:
-        hover = self.click(x, y, 160, 14, act)
+    def check(
+        self, x: int, y: int, words: str, on: bool, act: Callable[[], None], width: int = 160
+    ) -> None:
+        hover = self.click(x, y, width, 14, act)
         self.box(x, y + 1, 11, 11, SHADE if hover else PAPER)
         if on:
             for dx, dy in ((2, 5), (3, 6), (4, 7), (5, 6), (6, 5), (7, 4), (8, 3)):

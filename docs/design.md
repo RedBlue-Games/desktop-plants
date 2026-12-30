@@ -9,7 +9,7 @@ The plants are the stars. The garden shares the desktop with you, never demands 
 - Growth is a little faster than nature: a healthy Pothos shows its first change after a day and is lush in about 18 days. Other species scale from that.
 - Neglected plants pause and wilt. They never die, and they recover after watering.
 - Do things with tools in the garden, and look things up in the book. No system-style menus or dialogs, except the tray menu.
-- New species, furniture and rooms open up with experience. It comes from healthy plants over time (up to four count), watering that was needed, and rooted cuttings. It is never lost or spent, no day matters more than another, and whatever a player owns stays theirs. The steps are in `progress.py`.
+- New species, furniture and rooms open up with experience. It comes from healthy plants over time (up to four count), watering that was needed, and rooted cuttings. It is never lost or spent, no day matters more than another, and whatever a player owns stays theirs. The steps are in `progress.py`. Furniture is limited too: one of each basic piece at first, more copies later, no limit after the last step.
 - The cat is company, not a chore: no hunger, no mess, and it never harms a plant. It chooses what to do at random and rests most of the time.
 - No coins, streaks, daily rewards or energy.
 - Propagation is the signature mechanic: cut, root in water, pot, and remember the parent.
@@ -51,7 +51,7 @@ Larger pixel art with individually recognizable stems and leaves, so pruning can
 
 - **One style: a storybook room, made the way the plants are.** Solid, rounded shapes in four tones, a dark outline in the object's own color, light from the upper left. Warm wood, wool, rope and paper; muted walls so that plants glow. Nothing cute for its own sake: no hearts, no pastels, no faces on objects.
 - **Light makes it cozy:** `backdrop.py` paints with ramps and moves along them where light falls. By day the sun reaches the floor; after sunset the room is dim and the player's own lamps light it, wherever they stand or hang.
-- **A room is only the building.** Everything else, including lamps, pictures and rugs, is furniture that can be moved.
+- **A room is only the building,** with curtains as an option. Everything else, including lamps, pictures and rugs, is furniture that can be moved.
 - **One scale:** 2 art pixels are 1 cm. Measure the real object before drawing it.
 - **One palette:** [Apollo](https://lospec.com/palette-list/apollo) by AdamCYounis. `palette.py` maps every color to the nearest palette color. Never paint around it. Only contact shadows are see-through.
 - **Clean lines:** `craft.py` holds the rules. Lines climb in even steps, single stray pixels join their neighbors, and outlines are a dark shade of what they surround, lighter toward the light. Thin leaves get a shadow below instead of an outline. Sources: the [Pixel Joint tutorial](https://gwern.net/doc/www/pixeljoint.com/ddfba8b00ecdc232df4936b61575ca99d5aba345.html) and Lospec on [colored outlines](https://lospec.com/articles/pixel-art-outlines-part-2-using-color).

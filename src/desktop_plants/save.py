@@ -12,7 +12,7 @@ from desktop_plants.furniture import KINDS, Furniture
 from desktop_plants.garden import Garden, Plant
 from desktop_plants.progress import needed, reached
 
-VERSION = 7
+VERSION = 8
 # Version 5 made furniture life-size. How far each corner moves so that feet stay on the floor
 # and the window sill stays where it was, in art pixels.
 GROWN = {"stand": (0, -26), "stool": (0, -24), "table": (0, -36), "window": (-12, -38)}
@@ -30,6 +30,7 @@ class Settings:
     sound: bool = True
     background: str = ""  # a name in backdrop.SCENES
     own_wallpaper: str = ""  # to go back to
+    curtains: bool = False
 
 
 @dataclass
@@ -77,6 +78,8 @@ def load(path: Path) -> SaveData | None:
             _from_version_5(raw)
         if raw["version"] == 6:
             _from_version_6(raw)
+        if raw["version"] == 7:  # curtains became optional; Settings fills in the choice
+            raw["version"] = 8
         if raw["version"] != VERSION:
             raise ValueError(f"unsupported save version {raw['version']}")
         garden = raw["garden"]

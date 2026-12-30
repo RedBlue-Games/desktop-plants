@@ -89,7 +89,8 @@ DIAMOND = (
 class Scene:
     """One light level of a room."""
 
-    def __init__(self, width: int, height: int, floor: int, level: int = 0):
+    def __init__(self, width: int, height: int, floor: int, level: int = 0, curtains: bool = False):
+        self.curtained = curtains
         self.width, self.height, self.floor, self.level = width, height, floor, level
         self.image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
         self.painter = QPainter(self.image)
@@ -232,7 +233,7 @@ class Scene:
         self.fill(o.left - 20, y, o.width + 40, 9, frame, 3)
         self.fill(o.left - 20, y, o.width + 40, 3, frame, 5)
         self.fill(o.left - 14, y + 11, o.width + 28, 5, frame, 1)
-        if cloth:
+        if cloth and self.curtained:
             self.curtains(o, frame, cloth)
 
     def curtains(self, o: Opening, frame: Ramp, cloth: Ramp) -> None:
@@ -474,7 +475,13 @@ def _sunlight(glass: list[Opening], floor: int, height: int) -> list[QPolygon]:
 
 
 def draw(
-    name: str, width: int, height: int, floor: int, sky: str = "day", lights: tuple[Light, ...] = ()
+    name: str,
+    width: int,
+    height: int,
+    floor: int,
+    sky: str = "day",
+    lights: tuple[Light, ...] = (),
+    curtains: bool = False,
 ) -> QImage:
     """`floor` is the height, from the top, where the wall meets the floor."""
     below_ceiling = (width / 2, floor, width * 9, floor - 78)
@@ -492,7 +499,7 @@ def draw(
     for level, ovals, patches in steps:
         if result and not ovals and not patches:
             continue
-        scene = Scene(width, height, floor, level)
+        scene = Scene(width, height, floor, level, curtains)
         SCENES[name][1](scene)
         if result is None:
             result = scene
@@ -533,10 +540,13 @@ def floor_line(height: int, covered: int, pixel: int) -> int:
 def show(
     name: str, folder: Path, width: int, height: int, pixel: int, covered: int, sky: str,
     lights: tuple[Light, ...] = (),
+    curtains: bool = False,
 ) -> bool:  # fmt: skip
     """Draw a room for a screen of this many real pixels and make it the wallpaper."""
     floor = floor_line(height, covered, pixel)
-    small = draw(name, math.ceil(width / pixel), math.ceil(height / pixel), floor, sky, lights)
+    small = draw(
+        name, math.ceil(width / pixel), math.ceil(height / pixel), floor, sky, lights, curtains
+    )
     path = (folder / FILE_NAME).resolve()
     image = small.scaled(small.width() * pixel, small.height() * pixel).copy(0, 0, width, height)
     return image.save(str(path)) and set_wallpaper(str(path))

@@ -36,7 +36,7 @@ python dev.py run
 - **New things** appear in the book as your garden thrives: species, furniture and rooms. Healthy plants, watering that was needed and rooted cuttings all help. Nothing is ever lost, however long you are away.
 - **Adopt a cat** on the book's cat page and choose its fur, markings, eyes and collar. It naps, climbs, grooms and plays on its own and needs no care. Click to pet it, drag to carry it. Cat furniture and a ball are in the catalog.
 
-Rooms have their own windows, with sills for plants, and the light follows the time of day. After sunset your lamps light the room from wherever you put them. Lamps, pictures and rugs move like any other furniture. They replace your Windows wallpaper while the game is open. You get your own back when you leave. A slideshow has to be turned on again in Windows settings.
+Rooms have their own windows, with sills for plants, and the light follows the time of day. After sunset your lamps light the room from wherever you put them. Curtains are optional, on the book's room page. Lamps, pictures and rugs move like any other furniture. They replace your Windows wallpaper while the game is open. You get your own back when you leave. A slideshow has to be turned on again in Windows settings.
 
 ## Develop
 
